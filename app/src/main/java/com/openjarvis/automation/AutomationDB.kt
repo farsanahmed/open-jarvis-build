@@ -121,17 +121,21 @@ class AutomationWorker(
         if (command.isNullOrBlank()) return Result.failure()
 
         return try {
-            AgentCore(applicationContext).executeTask(command)
+            val outcome = AgentCore(applicationContext).awaitTask(command)
+            val message = outcome.fold(
+                onSuccess = { it },
+                onFailure = { it.message ?: "Automation failed" }
+            )
             entity?.let {
                 db.automationDao().update(
                     it.copy(
                         lastRun = System.currentTimeMillis(),
-                        lastResult = "queued",
+                        lastResult = message,
                         runCount = it.runCount + 1
                     )
                 )
             }
-            Result.success()
+            if (outcome.isSuccess) Result.success() else Result.failure()
         } catch (e: Exception) {
             entity?.let {
                 db.automationDao().update(

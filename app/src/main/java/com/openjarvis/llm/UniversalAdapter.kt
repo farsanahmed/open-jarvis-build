@@ -171,14 +171,17 @@ class UniversalAdapter(private val context: Context) {
         check(editor.commit()) { "Could not save provider settings" }
     }
 
-    /** True when a non-blank API key is stored for the active provider. */
-    fun hasApiKey(): Boolean = prefs.getString("provider_api_key", "")
-        ?.isNotBlank() == true
+    /** True when the active provider has the configuration needed to run. */
+    fun hasApiKey(): Boolean {
+        val name = getProviderName()
+        return !requiresApiKey(name) || getProviderSettings(name).apiKey.isNotBlank()
+    }
 
-    fun getModelName(): String = prefs.getString("provider_model", "")
-        ?.takeIf { it.isNotBlank() } ?: getDefaultModel(getProviderName())
+    fun getModelName(): String = getProviderSettings(getProviderName()).model
 
     fun getProviderName(): String = prefs.getString("provider_name", "Groq") ?: "Groq"
+
+    fun getProviderBaseUrl(): String = getProviderSettings(getProviderName()).baseUrl
 
     fun isSecureCredentialStorage(): Boolean = encryptedPreferences || runCatching {
         credentialStore.get("storage_probe")

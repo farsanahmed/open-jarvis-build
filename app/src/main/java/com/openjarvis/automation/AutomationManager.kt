@@ -3,6 +3,7 @@ package com.openjarvis.automation
 import android.content.Context
 import androidx.room.*
 import androidx.work.*
+import com.openjarvis.agent.AgentCore
 import com.openjarvis.graphify.GraphifyRepository
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -106,7 +107,7 @@ class AutomationManager(private val context: Context) {
             }
             is AutomationSchedule.Interval -> {
                 PeriodicWorkRequestBuilder<AutomationWorker>(
-                    schedule.intervalMs, TimeUnit.MILLISECONDS,
+                    schedule.intervalMs.coerceAtLeast(15 * 60 * 1000L), TimeUnit.MILLISECONDS,
                     1, TimeUnit.MINUTES
                 )
                     .setConstraints(constraints)
@@ -127,8 +128,13 @@ class AutomationManager(private val context: Context) {
             }
         }
         
-        WorkManager.getInstance(context)
-            .enqueueUniqueWork(automation.id, ExistingWorkPolicy.REPLACE, request as OneTimeWorkRequest)
+        when (request) {
+            is OneTimeWorkRequest -> WorkManager.getInstance(context)
+                .enqueueUniqueWork(automation.id, ExistingWorkPolicy.REPLACE, request)
+            is PeriodicWorkRequest -> WorkManager.getInstance(context)
+                .enqueueUniquePeriodicWork(automation.id, ExistingPeriodicWorkPolicy.REPLACE, request)
+            else -> throw IllegalArgumentException("Unsupported automation work request")
+        }
     }
     
     private fun cancelAutomation(id: String) {
@@ -137,17 +143,21 @@ class AutomationManager(private val context: Context) {
     
     private suspend fun executeAutomation(automation: Automation) {
         val result = try {
-            "success"
+            AgentCore(context).awaitTask(automation.command).fold(
+                onSuccess = { it },
+                onFailure = { "error: ${it.message}" }
+            )
         } catch (e: Exception) {
             "error: ${e.message}"
         }
-        
+
         val updated = automation.copy(
             lastRun = System.currentTimeMillis(),
             lastResult = result,
             runCount = automation.runCount + 1
         )
         dao.update(updated.toEntity())
+        _automationsFlow.value = dao.getAll().map { it.toAutomation() }
     }
     
     private fun calculateDelay(targetHour: Int, targetMinute: Int): Long {
