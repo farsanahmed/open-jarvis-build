@@ -20,6 +20,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Mic
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.ImeAction
@@ -31,6 +33,8 @@ import com.openjarvis.agent.AgentState
 import com.openjarvis.crash.CrashReporter
 import com.openjarvis.graphify.GraphifyRepository
 import com.openjarvis.ui.theme.OpenJarvisTheme
+import com.openjarvis.ui.settings.SettingsScreen
+import com.openjarvis.ui.onboarding.OnboardingActivity
 import com.openjarvis.ui.theme.VoidColor
 import com.openjarvis.voice.VoiceManager
 import com.openjarvis.voice.VoiceState
@@ -223,7 +227,7 @@ private fun HomeScreen(
 ) {
     var command by remember { mutableStateOf("") }
     val running = agentState is AgentState.Running
-    val adapter = remember { com.openjarvis.llm.UniversalAdapter(LocalContext.current) }
+    val adapter = com.openjarvis.llm.UniversalAdapter(LocalContext.current)
     val hasApiKey = remember { adapter.hasApiKey() }
     val blocked = runBlockedReason(permissions, hasApiKey)
 
@@ -256,7 +260,7 @@ private fun HomeScreen(
             trailingIcon = {
                 IconButton(onClick = onVoice) {
                     Icon(
-                        imageVector = androidx.compose.material.icons.Icons.Filled.Mic,
+                        imageVector = Icons.Filled.Mic,
                         contentDescription = if (voiceState is VoiceState.Recording) "Stop listening" else "Voice input"
                     )
                 }

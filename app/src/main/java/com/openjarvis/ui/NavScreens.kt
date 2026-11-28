@@ -39,7 +39,7 @@ private fun ScreenScaffold(title: String, onBack: () -> Unit, body: @Composable 
 }
 
 @Composable
-private fun InfoCard(title: String, lines: List<String>) {
+fun InfoCard(title: String, lines: List<String>) {
     Card(colors = CardDefaults.cardColors(containerColor = VoidColor.Void900)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(title, style = MaterialTheme.typography.titleSmall, color = VoidColor.TextPrimary)
