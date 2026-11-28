@@ -30,4 +30,10 @@ interface PatternNodeDao {
     
     @Query("SELECT * FROM pattern_nodes WHERE id = :id")
     suspend fun getById(id: Long): PatternNode?
+
+    @Query("DELETE FROM pattern_nodes")
+    suspend fun deleteAll()
+
+    @Query("SELECT COUNT(*) FROM pattern_nodes")
+    suspend fun count(): Int
 }

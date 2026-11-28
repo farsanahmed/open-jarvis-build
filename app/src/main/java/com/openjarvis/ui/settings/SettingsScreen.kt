@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.openjarvis.llm.UniversalAdapter
 import com.openjarvis.ui.theme.VoidColor
+import kotlinx.coroutines.launch
 
 @Composable
 fun SettingsScreen(
@@ -131,6 +132,7 @@ fun SettingsScreen(
                 Spacer(modifier = Modifier.height(24.dp))
                 
                 TestConnectionButton(
+                    provider = selectedProvider,
                     apiKey = apiKey,
                     baseUrl = baseUrl,
                     model = model,
@@ -339,7 +341,7 @@ private fun SettingsHeader(onNavigateBack: () -> Unit) {
         )
     }
     
-    Divider(
+    HorizontalDivider(
         modifier = Modifier.fillMaxWidth(),
         thickness = 1.dp,
         color = VoidColor.BorderSubtle
@@ -575,13 +577,16 @@ fun FloatingLabelTextField(
 
 @Composable
 private fun TestConnectionButton(
+    provider: String,
     apiKey: String,
     baseUrl: String,
     model: String,
     onSave: (String, String, String, String) -> Unit
 ) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     var testState by remember { mutableStateOf<TestState>(TestState.Idle) }
-    
+
     val borderColor by animateColorAsState(
         targetValue = when (testState) {
             is TestState.Idle -> VoidColor.VioletDim
@@ -592,18 +597,28 @@ private fun TestConnectionButton(
         animationSpec = tween(200),
         label = "btn_border"
     )
-    
+
     val textColor = when (testState) {
         is TestState.Idle -> VoidColor.Violet
         is TestState.Loading -> VoidColor.Violet
         is TestState.Success -> VoidColor.Green
         is TestState.Error -> VoidColor.Red
     }
-    
+
     OutlinedButton(
         onClick = {
-            onSave("Groq", baseUrl, apiKey, model)
-            testState = TestState.Success(150)
+            // Persist first so the adapter under test uses exactly these values.
+            onSave(provider, baseUrl, apiKey, model)
+            testState = TestState.Loading
+            scope.launch {
+                val adapter = com.openjarvis.llm.UniversalAdapter(context)
+                testState = when (val r = adapter.testConnection()) {
+                    is Result.Success -> TestState.Success(r.getOrNull() ?: 0)
+                    is Result.Error -> TestState.Error(
+                        r.exceptionOrNull()?.message ?: "unknown error"
+                    )
+                }
+            }
         },
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(12.dp),
@@ -622,10 +637,10 @@ private fun TestConnectionButton(
             is TestState.Success -> {
                 Icon(Icons.Default.Check, contentDescription = null)
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Connected — ${state.ms}ms")
+                Text("Connected - ${state.ms}ms")
             }
             is TestState.Error -> {
-                Text("Failed — check key")
+                Text("Failed: ${state.message}")
             }
         }
     }
@@ -786,11 +801,11 @@ private fun AboutSection() {
     ) {
         Column {
             AboutRow(title = "Version", value = "M1.0 (build 1)")
-            Divider(thickness = 1.dp, color = VoidColor.BorderSubtle)
+            HorizontalDivider(thickness = 1.dp, color = VoidColor.BorderSubtle)
             AboutRow(title = "License", value = "MIT Open Source")
-            Divider(thickness = 1.dp, color = VoidColor.BorderSubtle)
+            HorizontalDivider(thickness = 1.dp, color = VoidColor.BorderSubtle)
             AboutRow(title = "GitHub", value = "tokenarc/open-jarvis", isLink = true)
-            Divider(thickness = 1.dp, color = VoidColor.BorderSubtle)
+            HorizontalDivider(thickness = 1.dp, color = VoidColor.BorderSubtle)
             
             Text(
                 text = "Built on Android · From Termux with love",

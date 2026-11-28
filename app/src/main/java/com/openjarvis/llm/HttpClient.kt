@@ -18,11 +18,8 @@ object HttpClient {
             .writeTimeout(10, TimeUnit.SECONDS)
             .retryOnConnectionFailure(true)
             .addInterceptor(HttpLoggingInterceptor().apply {
-                level = if (com.openjarvis.BuildConfig.DEBUG) {
-                    HttpLoggingInterceptor.Level.BODY
-                } else {
-                    HttpLoggingInterceptor.Level.NONE
-                }
+                // Prompts, responses and Gemini query-string keys must never enter logcat.
+                level = HttpLoggingInterceptor.Level.NONE
             })
             .build()
     }

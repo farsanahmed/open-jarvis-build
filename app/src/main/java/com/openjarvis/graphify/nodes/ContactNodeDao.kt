@@ -21,4 +21,10 @@ interface ContactNodeDao {
     
     @Query("UPDATE contact_nodes SET lastContacted = :timestamp, contactCount = contactCount + 1 WHERE id = :id")
     suspend fun incrementContact(id: Long, timestamp: Long = System.currentTimeMillis())
+
+    @Query("DELETE FROM contact_nodes")
+    suspend fun deleteAll()
+
+    @Query("SELECT COUNT(*) FROM contact_nodes")
+    suspend fun count(): Int
 }

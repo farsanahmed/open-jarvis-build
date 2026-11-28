@@ -75,6 +75,33 @@ class GraphifyRepository(context: Context) {
         appNodeDao.getMostUsedApps(limit)
     }
 
+    /** Counts stored memory rows, for the Memory screen. */
+    suspend fun getMemoryCounts(): MemoryCounts = withContext(Dispatchers.IO) {
+        MemoryCounts(
+            tasks = taskNodeDao.count(),
+            patterns = patternNodeDao.count(),
+            apps = appNodeDao.count(),
+            contacts = contactNodeDao.count()
+        )
+    }
+
+    /** Deletes stored memory. Returns the counts that were removed. */
+    suspend fun clearMemory(): MemoryCounts = withContext(Dispatchers.IO) {
+        val before = getMemoryCounts()
+        taskNodeDao.deleteAll()
+        patternNodeDao.deleteAll()
+        appNodeDao.deleteAll()
+        contactNodeDao.deleteAll()
+        before
+    }
+
+    data class MemoryCounts(
+        val tasks: Int,
+        val patterns: Int,
+        val apps: Int,
+        val contacts: Int
+    )
+
     suspend fun getRecentTasks(limit: Int = 10): List<TaskNode> = withContext(Dispatchers.IO) {
         taskNodeDao.getRecentTasks(limit)
     }

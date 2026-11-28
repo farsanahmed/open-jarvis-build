@@ -15,4 +15,10 @@ interface TaskNodeDao {
     
     @Query("DELETE FROM task_nodes WHERE timestamp < :cutoff")
     suspend fun deleteOld(cutoff: Long)
+
+    @Query("DELETE FROM task_nodes")
+    suspend fun deleteAll()
+
+    @Query("SELECT COUNT(*) FROM task_nodes")
+    suspend fun count(): Int
 }

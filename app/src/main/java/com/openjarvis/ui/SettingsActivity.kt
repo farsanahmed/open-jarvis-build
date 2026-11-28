@@ -24,46 +24,13 @@ class SettingsActivity : ComponentActivity() {
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background
                 ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .verticalScroll(rememberScrollState())
-                            .padding(24.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Text(
-                            text = "Settings",
-                            style = MaterialTheme.typography.headlineMedium,
-                            color = VoidColor.Violet
-                        )
-
-                        Divider(color = VoidColor.BorderSubtle)
-
-                        Text("Providers", style = MaterialTheme.typography.titleMedium)
-
-                        val providers = listOf(
-                            "Groq" to "llama-3.1-70b-versatile",
-                            "Google Gemini" to "gemini-1.5-flash",
-                            "OpenRouter" to "meta-llama/llama-3-8b-instruct:free",
-                            "Anthropic Claude" to "claude-haiku-4-20250514",
-                            "OpenAI" to "gpt-4o-mini"
-                        )
-
-                        providers.forEach { (name, model) ->
-                            Card(
-                                colors = CardDefaults.cardColors(containerColor = VoidColor.Void900)
-                            ) {
-                                Column(modifier = Modifier.padding(16.dp)) {
-                                    Text(name, style = MaterialTheme.typography.bodyLarge)
-                                    Text(
-                                        model,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = VoidColor.TextSecondary
-                                    )
-                                }
-                            }
+                    SettingsScreen(
+                        onNavigateBack = { finish() },
+                        onSaveProvider = { name, baseUrl, key, model ->
+                            com.openjarvis.llm.UniversalAdapter(this@SettingsActivity)
+                                .saveSettings(name, baseUrl, key, model)
                         }
-                    }
+                    )
                 }
             }
         }

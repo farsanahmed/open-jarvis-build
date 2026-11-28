@@ -12,11 +12,12 @@ import java.util.concurrent.TimeUnit
 
 class LlamaProvider(
     private val modelPath: String,
-    private val modelName: String = "phi3-mini"
+    private val modelName: String = "phi3-mini",
+    serverUrl: String = DEFAULT_URL
 ) : LLMProvider {
-    
+
     override val name: String = "Local Llama"
-    override val baseUrl: String = "http://localhost:8080"
+    override val baseUrl: String = serverUrl.trimEnd('/')
     
     private val client = okhttp3.OkHttpClient.Builder()
         .connectTimeout(30, TimeUnit.SECONDS)
@@ -99,5 +100,6 @@ class LlamaProvider(
     companion object {
         const val DEFAULT_HOST = "localhost"
         const val DEFAULT_PORT = 8080
+        const val DEFAULT_URL = "http://127.0.0.1:$DEFAULT_PORT"
     }
 }

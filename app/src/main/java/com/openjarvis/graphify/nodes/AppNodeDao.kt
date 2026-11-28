@@ -21,4 +21,10 @@ interface AppNodeDao {
     
     @Query("UPDATE app_nodes SET lastUsed = :timestamp, useCount = useCount + 1 WHERE id = :id")
     suspend fun incrementUse(id: Long, timestamp: Long = System.currentTimeMillis())
+
+    @Query("DELETE FROM app_nodes")
+    suspend fun deleteAll()
+
+    @Query("SELECT COUNT(*) FROM app_nodes")
+    suspend fun count(): Int
 }
