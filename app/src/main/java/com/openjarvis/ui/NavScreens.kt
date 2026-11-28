@@ -160,10 +160,9 @@ fun McpScreen(context: Context, onBack: () -> Unit) {
                         OutlinedButton(onClick = {
                             scope.launch {
                                 status = when (val r = manager.testConnection(server)) {
-                                    is com.openjarvis.llm.ConnectionResult.Success ->
-                                        "connected in ${r.latencyMs} ms"
-                                    is com.openjarvis.llm.ConnectionResult.Error ->
-                                        "failed: ${r.message}"
+                                    is Result.Success -> "connected in ${r.getOrNull()} ms"
+                                    is Result.Error ->
+                                        "failed: ${r.exceptionOrNull()?.message}"
                                 }
                             }
                         }) { Text("Test") }

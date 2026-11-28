@@ -171,6 +171,10 @@ class UniversalAdapter(private val context: Context) {
         check(editor.commit()) { "Could not save provider settings" }
     }
 
+    /** True when a non-blank API key is stored for the active provider. */
+    fun hasApiKey(): Boolean = prefs.getString("provider_api_key", "")
+        ?.isNotBlank() == true
+
     fun getModelName(): String = prefs.getString("provider_model", "")
         ?.takeIf { it.isNotBlank() } ?: getDefaultModel(getProviderName())
 
