@@ -361,10 +361,8 @@ fun DiagnosticsScreen(
                     testResult = "testing..."
                     scope.launch {
                         testResult = when (val res = adapter.testConnection()) {
-                            is com.openjarvis.llm.ConnectionResult.Success ->
-                                "connected in ${res.latencyMs} ms"
-                            is com.openjarvis.llm.ConnectionResult.Error ->
-                                "error: ${res.message}"
+                            is Result.Success -> "connected in ${res.getOrNull()} ms"
+                            is Result.Error -> "error: ${res.exceptionOrNull()?.message}"
                         }
                         testing = false
                     }

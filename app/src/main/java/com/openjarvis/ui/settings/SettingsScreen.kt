@@ -20,6 +20,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
@@ -33,15 +34,21 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.openjarvis.llm.UniversalAdapter
 import com.openjarvis.ui.theme.VoidColor
+import com.openjarvis.voice.VoiceManager
 import kotlinx.coroutines.launch
 
 @Composable
 fun SettingsScreen(
     onNavigateBack: () -> Unit,
     onSaveProvider: (String, String, String, String) -> Unit,
+    onOpenAccessibility: () -> Unit,
+    onOpenOverlay: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var selectedProvider by remember { mutableStateOf("Groq") }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val adapter = remember { UniversalAdapter(context) }
+    val voiceManager = remember { VoiceManager(context) }
+    var selectedProvider by remember { mutableStateOf(adapter.getProviderName()) }
     var baseUrl by remember { mutableStateOf("") }
     var apiKey by remember { mutableStateOf("") }
     var model by remember { mutableStateOf("llama-3.1-70b-versatile") }
@@ -56,7 +63,18 @@ fun SettingsScreen(
     var sttMode by remember { mutableStateOf("Push to Talk") }
     
     LaunchedEffect(selectedProvider) {
-        showBaseUrlField = selectedProvider == "Custom"
+        val saved = adapter.getProviderSettings(selectedProvider)
+        baseUrl = saved.baseUrl
+        apiKey = saved.apiKey
+        model = saved.model
+        showBaseUrlField = UniversalAdapter.usesBaseUrl(selectedProvider)
+    }
+
+    LaunchedEffect(Unit) {
+        voiceEnabled = voiceManager.isVoiceEnabled()
+        speakResults = voiceManager.isSpeakResultsEnabled()
+        speechRate = voiceManager.getSpeechRate()
+        sttMode = voiceManager.getSTTMode()
     }
     
     val scrollState = rememberScrollState()
@@ -153,7 +171,10 @@ fun SettingsScreen(
                     title = "Voice Assistant",
                     subtitle = "Push to Talk · VAD supported",
                     enabled = voiceEnabled,
-                    onToggle = { voiceEnabled = !voiceEnabled }
+                    onToggle = {
+                        voiceEnabled = !voiceEnabled
+                        voiceManager.setVoiceEnabled(voiceEnabled)
+                    }
                 )
                 
                 if (voiceEnabled) {
@@ -163,7 +184,10 @@ fun SettingsScreen(
                         title = "Speak Results",
                         subtitle = "Jarvis reads results aloud",
                         enabled = speakResults,
-                        onToggle = { speakResults = !speakResults }
+                        onToggle = {
+                            speakResults = !speakResults
+                            voiceManager.setSpeakResultsEnabled(speakResults)
+                        }
                     )
                     
                     Spacer(modifier = Modifier.height(8.dp))
@@ -613,10 +637,10 @@ private fun TestConnectionButton(
             scope.launch {
                 val adapter = com.openjarvis.llm.UniversalAdapter(context)
                 testState = when (val r = adapter.testConnection()) {
-                    is com.openjarvis.llm.ConnectionResult.Success ->
-                        TestState.Success(r.latencyMs)
-                    is com.openjarvis.llm.ConnectionResult.Error ->
-                        TestState.Error(r.message)
+                    is Result.Success -> TestState.Success(r.getOrNull() ?: 0)
+                    is Result.Error -> TestState.Error(
+                        r.exceptionOrNull()?.message ?: "unknown error"
+                    )
                 }
             }
         },
