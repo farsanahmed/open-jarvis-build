@@ -613,10 +613,10 @@ private fun TestConnectionButton(
             scope.launch {
                 val adapter = com.openjarvis.llm.UniversalAdapter(context)
                 testState = when (val r = adapter.testConnection()) {
-                    is Result.Success -> TestState.Success(r.getOrNull() ?: 0)
-                    is Result.Error -> TestState.Error(
-                        r.exceptionOrNull()?.message ?: "unknown error"
-                    )
+                    is com.openjarvis.llm.ConnectionResult.Success ->
+                        TestState.Success(r.latencyMs)
+                    is com.openjarvis.llm.ConnectionResult.Error ->
+                        TestState.Error(r.message)
                 }
             }
         },

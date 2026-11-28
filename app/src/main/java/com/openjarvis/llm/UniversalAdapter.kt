@@ -171,6 +171,9 @@ class UniversalAdapter(private val context: Context) {
         check(editor.commit()) { "Could not save provider settings" }
     }
 
+    fun getModelName(): String = prefs.getString("provider_model", "")
+        ?.takeIf { it.isNotBlank() } ?: getDefaultModel(getProviderName())
+
     fun getProviderName(): String = prefs.getString("provider_name", "Groq") ?: "Groq"
 
     fun isSecureCredentialStorage(): Boolean = encryptedPreferences || runCatching {

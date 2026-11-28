@@ -160,8 +160,10 @@ fun McpScreen(context: Context, onBack: () -> Unit) {
                         OutlinedButton(onClick = {
                             scope.launch {
                                 status = when (val r = manager.testConnection(server)) {
-                                    is Result.Success -> "connected in ${r.getOrNull()} ms"
-                                    is Result.Error -> "failed: ${r.exceptionOrNull()?.message}"
+                                    is com.openjarvis.llm.ConnectionResult.Success ->
+                                        "connected in ${r.latencyMs} ms"
+                                    is com.openjarvis.llm.ConnectionResult.Error ->
+                                        "failed: ${r.message}"
                                 }
                             }
                         }) { Text("Test") }
@@ -359,10 +361,11 @@ fun DiagnosticsScreen(
                     testing = true
                     testResult = "testing..."
                     scope.launch {
-                        val r = adapter.testConnection()
-                        testResult = when (r) {
-                            is Result.Success -> "connected in ${r.getOrNull()} ms"
-                            is Result.Error -> "error: ${r.exceptionOrNull()?.message}"
+                        testResult = when (val res = adapter.testConnection()) {
+                            is com.openjarvis.llm.ConnectionResult.Success ->
+                                "connected in ${res.latencyMs} ms"
+                            is com.openjarvis.llm.ConnectionResult.Error ->
+                                "error: ${res.message}"
                         }
                         testing = false
                     }
@@ -388,7 +391,7 @@ fun PromptLibraryScreen(onBack: () -> Unit, onUse: (String) -> Unit) {
         prompts.forEach { p ->
             Card(colors = CardDefaults.cardColors(containerColor = VoidColor.Void900)) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(p.title, style = MaterialTheme.typography.titleSmall)
+                    Text(p.text.take(40), style = MaterialTheme.typography.titleSmall)
                     Text(p.text, style = MaterialTheme.typography.bodySmall, color = VoidColor.TextSecondary)
                     OutlinedButton(onClick = { onUse(p.text) }) { Text("Use") }
                 }

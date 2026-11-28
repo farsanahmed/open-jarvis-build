@@ -37,7 +37,6 @@ import com.openjarvis.ui.settings.SettingsScreen
 import com.openjarvis.ui.onboarding.OnboardingActivity
 import com.openjarvis.ui.theme.VoidColor
 import com.openjarvis.voice.VoiceManager
-import com.openjarvis.voice.VoiceState
 
 /** Every screen the home screen can reach. */
 enum class Screen {
@@ -117,7 +116,7 @@ class MainActivity : ComponentActivity() {
                         val obs = androidx.lifecycle.LifecycleEventObserver { _, _ ->
                             permissions = permissions()
                         }
-                        androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle.addObserver(obs)
+                        lifecycleOwner.lifecycle.addObserver(obs)
                         onDispose { lifecycleOwner.lifecycle.removeObserver(obs) }
                     }
 
@@ -135,7 +134,7 @@ class MainActivity : ComponentActivity() {
                             onCommand = { core?.executeTask(it) },
                             onStop = { core?.stopTask() },
                             onVoice = {
-                                if (voiceState is VoiceState.Recording) voice.stopListening() else voice.startListening()
+                                if (voiceState is VoiceManager.VoiceState.Recording) voice.stopListening() else voice.startListening()
                             },
                             onNavigate = { screen = it },
                             onRefresh = refresh,
@@ -217,7 +216,7 @@ private fun HomeScreen(
     initError: String?,
     permissions: Permissions,
     agentState: AgentState,
-    voiceState: VoiceState,
+    voiceState: VoiceManager.VoiceState,
     onCommand: (String) -> Unit,
     onStop: () -> Unit,
     onVoice: () -> Unit,
@@ -261,7 +260,7 @@ private fun HomeScreen(
                 IconButton(onClick = onVoice) {
                     Icon(
                         imageVector = Icons.Filled.Mic,
-                        contentDescription = if (voiceState is VoiceState.Recording) "Stop listening" else "Voice input"
+                        contentDescription = if (voiceState is VoiceManager.VoiceState.Recording) "Stop listening" else "Voice input"
                     )
                 }
             },
@@ -306,14 +305,14 @@ private fun HomeScreen(
                     is AgentState.Error -> "Error: ${agentState.message}"
                 }
                 Text(label, style = MaterialTheme.typography.bodyMedium)
-                if (voiceState is VoiceState.Recording) {
+                if (voiceState is VoiceManager.VoiceState.Recording) {
                     Text("Listening...", style = MaterialTheme.typography.bodySmall, color = VoidColor.TextSecondary)
                 }
-                val heard = (voiceState as? VoiceState.Result)?.text
+                val heard = (voiceState as? VoiceManager.VoiceState.Result)?.text
                 if (heard != null) {
                     Text("Heard: $heard", style = MaterialTheme.typography.bodySmall, color = VoidColor.TextSecondary)
                 }
-                val voiceError = (voiceState as? VoiceState.Error)?.message
+                val voiceError = (voiceState as? VoiceManager.VoiceState.Error)?.message
                 if (voiceError != null) {
                     Text("Voice: $voiceError", style = MaterialTheme.typography.bodySmall)
                 }
