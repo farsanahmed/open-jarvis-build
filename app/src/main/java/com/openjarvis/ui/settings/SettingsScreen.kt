@@ -76,6 +76,23 @@ fun SettingsScreen(
         speechRate = voiceManager.getSpeechRate()
         sttMode = voiceManager.getSTTMode()
     }
+
+    val accessibilityGranted by produceState(initialValue = false) {
+        while (true) {
+            val enabled = android.provider.Settings.Secure.getString(
+                context.contentResolver,
+                android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+            ).orEmpty()
+            value = enabled.contains(context.packageName, ignoreCase = true)
+            kotlinx.coroutines.delay(1000)
+        }
+    }
+    val overlayGranted by produceState(initialValue = false) {
+        while (true) {
+            value = android.provider.Settings.canDrawOverlays(context)
+            kotlinx.coroutines.delay(1000)
+        }
+    }
     
     val scrollState = rememberScrollState()
     
@@ -206,6 +223,7 @@ fun SettingsScreen(
                                     sttMode = if (sttMode == com.openjarvis.voice.STTMode.PUSH_TO_TALK)
                                         com.openjarvis.voice.STTMode.AUTO_VAD
                                     else com.openjarvis.voice.STTMode.PUSH_TO_TALK
+                                    voiceManager.setSTTMode(sttMode)
                                 }
                                 .padding(16.dp),
                             verticalAlignment = Alignment.CenterVertically
@@ -306,14 +324,18 @@ fun SettingsScreen(
                 
                 PermissionRow(
                     title = "Accessibility",
-                    subtitle = "Required — Tap to enable"
+                    subtitle = if (accessibilityGranted) "Enabled" else "Required — Tap to enable",
+                    isGranted = accessibilityGranted,
+                    onClick = onOpenAccessibility
                 )
                 
                 Spacer(modifier = Modifier.height(12.dp))
                 
                 PermissionRow(
                     title = "Overlay",
-                    subtitle = "Required — Tap to enable"
+                    subtitle = if (overlayGranted) "Enabled" else "Required — Tap to enable",
+                    isGranted = overlayGranted,
+                    onClick = onOpenOverlay
                 )
                 
                 Spacer(modifier = Modifier.height(32.dp))
@@ -758,14 +780,17 @@ private fun SettingsToggleRow(
 @Composable
 private fun PermissionRow(
     title: String,
-    subtitle: String
+    subtitle: String,
+    isGranted: Boolean,
+    onClick: () -> Unit
 ) {
-    val isGranted by remember { mutableStateOf(false) }
-    
+    val statusColor = if (isGranted) VoidColor.Green else VoidColor.Red
+
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .height(64.dp),
+            .height(64.dp)
+            .clickable(onClick = onClick),
         shape = RoundedCornerShape(16.dp),
         color = VoidColor.Void900,
         border = BorderStroke(1.dp, VoidColor.BorderSubtle)
@@ -780,13 +805,13 @@ private fun PermissionRow(
                 modifier = Modifier
                     .size(36.dp)
                     .clip(RoundedCornerShape(8.dp))
-                    .background(VoidColor.Red.copy(alpha = 0.12f)),
+                    .background(statusColor.copy(alpha = 0.12f)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = Icons.Default.Check,
-                    contentDescription = null,
-                    tint = VoidColor.Red,
+                    contentDescription = if (isGranted) "Enabled" else "Not enabled",
+                    tint = statusColor,
                     modifier = Modifier.size(20.dp)
                 )
             }
@@ -809,7 +834,7 @@ private fun PermissionRow(
                         fontFamily = FontFamily.Default,
                         fontWeight = FontWeight(400),
                         fontSize = 11.sp,
-                        color = VoidColor.Red
+                        color = statusColor
                     )
                 )
             }
@@ -817,7 +842,7 @@ private fun PermissionRow(
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                 contentDescription = null,
-                tint = VoidColor.Red
+                tint = statusColor
             )
         }
     }

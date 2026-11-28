@@ -1,5 +1,16 @@
 # Status
 
+## Delivery state
+
+Release `v1.0.97` (pre-release `UNVERIFIED (not tested on a device)`), asset
+`open-jarvis.apk`, 63 373 003 bytes, sha256
+`67f17020832cf3dc4e21388ba5fbf1c1d03fd174f9253f3f942121dcdacbf7f3`.
+
+`/storage/emulated/0/Download/Open-Jarvis-UI.apk` is **INCOMPLETE**: 25 133 500 of
+63 373 003 bytes. The phone's uplink collapsed mid-transfer (curl 28/56/6, DNS
+failures), so the sha256 does not match and the file is not installable. Resume with
+`curl -C -` against the same URL; older `Open-Jarvis*.apk` files were deleted.
+
 ## Label key
 
 **REAL** the call chain from a UI control to the effect exists in code and compiles.

@@ -36,6 +36,12 @@ data class Action(
         const val READ_SCREEN = "read_screen"
         const val AI_PROMPT = "ai_prompt"
         const val EXTRACT_TEXT = "extract_text"
+        const val RESPOND = "respond"
+        const val MCP_CALL = "mcp_call"
+        const val REPLY_NOTIFICATION = "reply_notification"
+        const val READ_CLIPBOARD = "read_clipboard"
+        const val WRITE_CLIPBOARD = "write_clipboard"
+        const val HIGHLIGHT_ELEMENT = "highlight_element"
         const val ERROR = "error"
     }
 }

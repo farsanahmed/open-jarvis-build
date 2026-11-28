@@ -20,44 +20,52 @@ class ProviderFallbackChain(private val context: Context) {
             ?.split(",") ?: emptyList()
     
     suspend fun completeWithFallback(system: String, user: String): Result<String> {
-        val providers = fallbackOrder.mapNotNull { name ->
-            try {
-                val adapter = UniversalAdapter(context)
-                val provider = getProvider(name, adapter)
-                provider to name
-            } catch (e: Exception) {
-                null
-            }
-        }
-        
-        for ((provider, name) in providers) {
+        val adapter = UniversalAdapter(context)
+        val names = (listOf(adapter.getProviderName()) + fallbackOrder).distinct()
+        var lastError: Throwable? = null
+
+        for (name in names) {
             if (isInCooldown(name)) continue
-            
-            val result = provider.complete(system, user)
-            
-            if (result.isSuccess) {
-                return result
+            val settings = try {
+                adapter.getProviderSettings(name)
+            } catch (error: Exception) {
+                lastError = error
+                continue
             }
-            
-            val errorMsg = result.exceptionOrNull()?.message ?: ""
-            
-            graphifyRepo.logProviderFailure(name, errorMsg)
-            
+            if (UniversalAdapter.requiresApiKey(name) && settings.apiKey.isBlank()) {
+                if (name == adapter.getProviderName()) {
+                    lastError = IllegalArgumentException("API key required for $name")
+                }
+                continue
+            }
+            if (UniversalAdapter.usesBaseUrl(name) && settings.baseUrl.isBlank()) {
+                if (name == adapter.getProviderName()) {
+                    lastError = IllegalArgumentException("Base URL required for $name")
+                }
+                continue
+            }
+
+            val result = try {
+                adapter.createProvider(settings).complete(system, user)
+            } catch (error: Exception) {
+                Result.failure(error)
+            }
+            if (result.isSuccess) return result
+
+            val error = result.exceptionOrNull() ?: Exception("Provider failed")
+            lastError = error
+            val errorMsg = error.message.orEmpty()
+            runCatching { graphifyRepo.logProviderFailure(name, errorMsg) }
             if (errorMsg.contains("429")) {
                 cooldownMap[name] = System.currentTimeMillis() + 60_000
                 _notification.value = "Rate limited by $name, trying next provider..."
             }
-            
             if (errorMsg.contains("401")) {
                 cooldownMap[name] = System.currentTimeMillis() + 3600_000
             }
         }
-        
-        return Result.failure(Exception("All providers failed or rate limited"))
-    }
-    
-    private fun getProvider(name: String, adapter: UniversalAdapter): LLMProvider {
-        return adapter.getActiveProvider()
+
+        return Result.failure(lastError ?: Exception("No AI provider is configured"))
     }
     
     private fun isInCooldown(name: String): Boolean {
