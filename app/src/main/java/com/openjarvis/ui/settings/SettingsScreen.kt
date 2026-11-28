@@ -60,7 +60,7 @@ fun SettingsScreen(
     var voiceEnabled by remember { mutableStateOf(false) }
     var speakResults by remember { mutableStateOf(true) }
     var speechRate by remember { mutableStateOf(1.05f) }
-    var sttMode by remember { mutableStateOf("Push to Talk") }
+    var sttMode by remember { mutableStateOf(com.openjarvis.voice.STTMode.PUSH_TO_TALK) }
     
     LaunchedEffect(selectedProvider) {
         val saved = adapter.getProviderSettings(selectedProvider)
@@ -169,7 +169,7 @@ fun SettingsScreen(
                 
                 SettingsToggleRow(
                     title = "Voice Assistant",
-                    subtitle = "Push to Talk · VAD supported",
+                    subtitle = if (sttMode == com.openjarvis.voice.STTMode.PUSH_TO_TALK) "Push to Talk" else "Auto (VAD)",
                     enabled = voiceEnabled,
                     onToggle = {
                         voiceEnabled = !voiceEnabled
@@ -203,7 +203,9 @@ fun SettingsScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable { 
-                                    sttMode = if (sttMode == "Push to Talk") "Auto (VAD)" else "Push to Talk"
+                                    sttMode = if (sttMode == com.openjarvis.voice.STTMode.PUSH_TO_TALK)
+                                        com.openjarvis.voice.STTMode.AUTO_VAD
+                                    else com.openjarvis.voice.STTMode.PUSH_TO_TALK
                                 }
                                 .padding(16.dp),
                             verticalAlignment = Alignment.CenterVertically
@@ -592,7 +594,7 @@ fun FloatingLabelTextField(
                     fontSize = 14.sp,
                     color = VoidColor.TextPrimary
                 ),
-                visualTransformation = if (isPassword && !showPassword) 
+                visualTransformation = if (isPassword && !visible) 
                     PasswordVisualTransformation() else VisualTransformation.None
             )
         }
@@ -631,19 +633,24 @@ private fun TestConnectionButton(
 
     OutlinedButton(
         onClick = {
-            // Persist first so the adapter under test uses exactly these values.
-            onSave(provider, baseUrl, apiKey, model)
             testState = TestState.Loading
             scope.launch {
-                val adapter = com.openjarvis.llm.UniversalAdapter(context)
-                testState = when (val r = adapter.testConnection()) {
-                    is Result.Success -> TestState.Success(r.getOrNull() ?: 0)
-                    is Result.Error -> TestState.Error(
-                        r.exceptionOrNull()?.message ?: "unknown error"
+                try {
+                    // Persist first so the adapter under test uses exactly these values.
+                    onSave(provider, baseUrl, apiKey, model)
+                    val result = adapter.testConnection()
+                    testState = result.fold(
+                        onSuccess = { latency -> TestState.Success(latency) },
+                        onFailure = { error ->
+                            TestState.Error(error.message ?: "Unknown provider error")
+                        }
                     )
+                } catch (error: Exception) {
+                    testState = TestState.Error(error.message ?: "Could not save provider settings")
                 }
             }
         },
+        enabled = testState !is TestState.Loading,
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(12.dp),
         border = BorderStroke(1.dp, borderColor),

@@ -144,6 +144,17 @@ class MainActivity : ComponentActivity() {
                         )
                         Screen.Settings -> SettingsScreen(
                             onNavigateBack = { screen = Screen.Home },
+                            onOpenAccessibility = {
+                                context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                            },
+                            onOpenOverlay = {
+                                context.startActivity(
+                                    Intent(
+                                        Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                        Uri.parse("package:${context.packageName}")
+                                    )
+                                )
+                            },
                             onSaveProvider = { name, baseUrl, key, model ->
                                 com.openjarvis.llm.UniversalAdapter(context).saveSettings(name, baseUrl, key, model)
                             }

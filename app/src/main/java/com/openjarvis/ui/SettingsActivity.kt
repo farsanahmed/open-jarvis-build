@@ -1,6 +1,8 @@
 package com.openjarvis.ui
 
+import android.content.Intent
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.*
@@ -27,6 +29,17 @@ class SettingsActivity : ComponentActivity() {
                 ) {
                     SettingsScreen(
                         onNavigateBack = { finish() },
+                        onOpenAccessibility = {
+                            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                        },
+                        onOpenOverlay = {
+                            startActivity(
+                                Intent(
+                                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                    android.net.Uri.parse("package:$packageName")
+                                )
+                            )
+                        },
                         onSaveProvider = { name, baseUrl, key, model ->
                             com.openjarvis.llm.UniversalAdapter(this@SettingsActivity)
                                 .saveSettings(name, baseUrl, key, model)
