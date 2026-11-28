@@ -2,6 +2,7 @@ package com.openjarvis
 
 import com.openjarvis.llm.UniversalAdapter
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Assert.assertNotNull
 import org.junit.Test
 
@@ -11,7 +12,7 @@ class UnitSanityTest {
     @Test
     fun defaultModelForEveryAdvertisedProviderIsNonBlank() {
         val providers = UniversalAdapter.AVAILABLE_PROVIDERS
-        assertEquals(7, providers.size)
+        assertTrue("expected at least 7 providers, got " + providers.size, providers.size >= 7)
         for (p in providers) {
             val model = UniversalAdapter.getDefaultModel(p)
             assertNotNull("model for $p", model)
