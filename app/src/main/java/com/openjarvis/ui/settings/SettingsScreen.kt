@@ -221,7 +221,7 @@ fun SettingsScreen(
                                     )
                                 )
                                 Text(
-                                    text = if (sttMode == "Push to Talk") 
+                                    text = if (sttMode == com.openjarvis.voice.STTMode.PUSH_TO_TALK) 
                                         "Hold mic to record, release to send" 
                                     else 
                                         "Tap to record, auto-sends on silence",
