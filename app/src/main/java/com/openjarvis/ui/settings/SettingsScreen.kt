@@ -234,7 +234,7 @@ fun SettingsScreen(
                                 )
                             }
                             Text(
-                                text = sttMode,
+                                text = sttMode.name,
                                 style = TextStyle(
                                     fontFamily = FontFamily.Default,
                                     fontWeight = FontWeight(500),
@@ -611,7 +611,7 @@ private fun TestConnectionButton(
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val scope = androidx.compose.runtime.rememberCoroutineScope()
-    var testState by remember { mutableStateOf<TestState>(TestState.Idle) }
+    var testState by remember(provider) { mutableStateOf<TestState>(TestState.Idle) }
 
     val borderColor by animateColorAsState(
         targetValue = when (testState) {
@@ -638,6 +638,7 @@ private fun TestConnectionButton(
                 try {
                     // Persist first so the adapter under test uses exactly these values.
                     onSave(provider, baseUrl, apiKey, model)
+                    val adapter = com.openjarvis.llm.UniversalAdapter(context)
                     val result = adapter.testConnection()
                     testState = result.fold(
                         onSuccess = { latency -> TestState.Success(latency) },

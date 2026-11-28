@@ -159,11 +159,10 @@ fun McpScreen(context: Context, onBack: () -> Unit) {
                     Row {
                         OutlinedButton(onClick = {
                             scope.launch {
-                                status = when (val r = manager.testConnection(server)) {
-                                    is Result.Success -> "connected in ${r.getOrNull()} ms"
-                                    is Result.Error ->
-                                        "failed: ${r.exceptionOrNull()?.message}"
-                                }
+                                status = manager.testConnection(server).fold(
+                                    onSuccess = { "connected in $it ms" },
+                                    onFailure = { "failed: ${it.message}" }
+                                )
                             }
                         }) { Text("Test") }
                         Spacer(Modifier.width(8.dp))
@@ -360,10 +359,10 @@ fun DiagnosticsScreen(
                     testing = true
                     testResult = "testing..."
                     scope.launch {
-                        testResult = when (val res = adapter.testConnection()) {
-                            is Result.Success -> "connected in ${res.getOrNull()} ms"
-                            is Result.Error -> "error: ${res.exceptionOrNull()?.message}"
-                        }
+                        testResult = adapter.testConnection().fold(
+                            onSuccess = { "connected in $it ms" },
+                            onFailure = { "error: ${it.message}" }
+                        )
                         testing = false
                     }
                 },
