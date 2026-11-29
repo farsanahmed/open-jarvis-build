@@ -1,5 +1,9 @@
 # Status
 
+## Current local-build milestone
+
+A complete APK was built locally on the Android phone on 2026-11-29. Gradle 8.5 ran with JDK 17, Android SDK 34 and ARM64 AAPT2. `assembleDebug` finished successfully in 36m 6s. The artifact is `/storage/emulated/0/Download/Open-Jarvis-Local-760afd35.apk`, 63,386,646 bytes, SHA-256 `760afd3590f2ec4e4fe3470cfbffb5539a20b7c1efca70b95ec31c3f236840a8`. Package/signature checks passed and the repaired gate found all 31 manifest components in DEX. This is not runtime verification or a claim that every README feature is complete. See `FEATURE_VERIFICATION_REPORT.md`. Cloud-only statements below are historical.
+
 ## Delivery state
 
 Release `v1.0.97` (pre-release `UNVERIFIED (not tested on a device)`), asset

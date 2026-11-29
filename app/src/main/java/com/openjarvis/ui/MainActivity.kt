@@ -37,10 +37,12 @@ import com.openjarvis.ui.settings.SettingsScreen
 import com.openjarvis.ui.onboarding.OnboardingActivity
 import com.openjarvis.ui.theme.VoidColor
 import com.openjarvis.voice.VoiceManager
+import kotlinx.coroutines.runBlocking
 
 /** Every screen the home screen can reach. */
 enum class Screen {
-    Home, Settings, Onboarding, Dashboard, Skills, Mcp, Automation, Memory, Diagnostics, Prompts, Tutorial
+    Home, Activity, Tools, Settings, Onboarding, Dashboard, Skills, Mcp, Automation, Memory, Diagnostics, Prompts, Tutorial,
+    AppBuilder, Clipboard, ScreenWatch, AppIntelligence, Vision, Voice, Notifications
 }
 
 data class Permissions(
@@ -142,6 +144,21 @@ class MainActivity : ComponentActivity() {
                                 startActivity(Intent(context, OnboardingActivity::class.java))
                             }
                         )
+                        Screen.Activity -> {
+                            val repo = graphifyRepo
+                            val tasks = remember(screen) {
+                                runBlocking { repo?.getRecentTasks(50) ?: emptyList() }
+                            }
+                            ActivityScreen(tasks) { screen = Screen.Home }
+                        }
+                        Screen.Tools -> ToolsScreen { screen = it }
+                        Screen.AppBuilder -> AppBuilderScreen(context, core) { screen = Screen.Home }
+                        Screen.Clipboard -> ClipboardScreen(context) { screen = Screen.Home }
+                        Screen.ScreenWatch -> ScreenWatchScreen(context, core) { screen = Screen.Home }
+                        Screen.AppIntelligence -> AppIntelligenceScreen(context) { screen = Screen.Home }
+                        Screen.Vision -> VisionScreen(context) { screen = Screen.Home }
+                        Screen.Voice -> VoiceScreen(agentState, voiceState, voice) { screen = Screen.Home }
+                        Screen.Notifications -> NotificationsScreen(context) { screen = Screen.Home }
                         Screen.Settings -> SettingsScreen(
                             onNavigateBack = { screen = Screen.Home },
                             onOpenAccessibility = {

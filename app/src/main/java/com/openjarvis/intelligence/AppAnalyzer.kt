@@ -11,43 +11,33 @@ class AppAnalyzer(private val context: Context) {
     private val db = GraphifyDB.getInstance(context)
     private val dao = db.appIntelligenceDao()
     
-    suspend fun analyzeAllApps() = withContext(Dispatchers.IO) {
+    suspend fun analyzeAllApps(): List<AppIntelligenceEntity> = withContext(Dispatchers.IO) {
         val pm = context.packageManager
         val installedApps = pm.getInstalledApplications(PackageManager.GET_META_DATA)
-            .filter { it.enabled && it.packageName != context.packageName }
-        
-        val entities = installedApps.mapNotNull { info ->
+            .filter {
+                it.enabled && it.packageName != context.packageName &&
+                    pm.getLaunchIntentForPackage(it.packageName) != null
+            }
+
+        val entities = installedApps.map { info ->
             val packageName = info.packageName
             val appName = info.loadLabel(pm).toString()
-            
             val knownAI = AIApps.KNOWN_AI_APPS[packageName]
-            if (knownAI != null) {
-                return@mapNotNull AppIntelligenceEntity(
-                    packageName = packageName,
-                    appName = appName,
-                    category = categorizeApp(appName, packageName),
-                    capabilities = detectCapabilities(packageName, appName).joinToString(","),
-                    trustScore = 0.5f,
-                    lastAnalyzed = System.currentTimeMillis(),
-                    isAIApp = true,
-                    aiMeta = knownAI.appName
-                )
-            }
-            
-            if (packageName in AIApps.POPULAR_APPS) {
-                AppIntelligenceEntity(
-                    packageName = packageName,
-                    appName = appName,
-                    category = categorizeApp(appName, packageName),
-                    capabilities = detectCapabilities(packageName, appName).joinToString(","),
-                    trustScore = 0.6f,
-                    lastAnalyzed = System.currentTimeMillis(),
-                    isAIApp = false
-                )
-            } else null
+            val existing = dao.getByPackage(packageName)
+            AppIntelligenceEntity(
+                packageName = packageName,
+                appName = appName,
+                category = categorizeApp(appName, packageName),
+                capabilities = detectCapabilities(packageName, appName).joinToString(","),
+                trustScore = existing?.trustScore ?: if (packageName in AIApps.POPULAR_APPS) 0.6f else 0.5f,
+                lastAnalyzed = System.currentTimeMillis(),
+                isAIApp = knownAI != null,
+                aiMeta = knownAI?.appName
+            )
         }
-        
+
         dao.insertAll(entities)
+        entities.sortedByDescending { it.trustScore }
     }
     
     suspend fun onAppInstalled(packageName: String) = withContext(Dispatchers.IO) {

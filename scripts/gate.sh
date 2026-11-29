@@ -52,7 +52,7 @@ components = []
 stack = []
 
 name_re = re.compile(r'^\s*E: (activity|activity-alias|service|receiver|provider)\b')
-attr_re = re.compile(r'^\s*A: android:name\([^)]*\)="([^"]+)"')
+attr_re = re.compile(r'^\s*A: (?:\S+:)?name\([^)]*\)="([^"]+)"')
 
 with open(manifest, encoding="utf-8", errors="replace") as fh:
     for line in fh:
@@ -84,7 +84,8 @@ for kind, raw in components:
     cls = raw
     if cls.startswith("."):
         cls = (pkg or "") + cls
-    if cls not in dex_blob:
+    dex_name = cls.replace(".", "/")
+    if dex_name not in dex_blob:
         missing.append((kind, raw, cls))
 
 print("== declared components: %d" % len(components))

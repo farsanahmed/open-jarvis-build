@@ -16,6 +16,9 @@ TMP_DIR="${HARNESS_SCRATCH:?HARNESS_SCRATCH is required}/gradle-tmp"
 mkdir -p "$TMP_DIR"
 export GRADLE_OPTS="-Dorg.gradle.native=false -Djava.io.tmpdir=$TMP_DIR"
 export JAVA_OPTS="-Djava.io.tmpdir=$TMP_DIR"
+# Android reports Termux's home as Java's user.home. Robolectric then tries to
+# create its download lock under an inaccessible Termux directory.
+export JAVA_TOOL_OPTIONS="-Duser.home=$GRADLE_USER_HOME -Djava.io.tmpdir=$TMP_DIR"
 
 if [ ! -f local.properties ]; then
     printf 'sdk.dir=%s\n' "$ANDROID_HOME" > local.properties

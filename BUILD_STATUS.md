@@ -1,6 +1,10 @@
 # Build Status
 
-## Current
+## Local phone build — verified
+
+`assembleDebug` succeeded locally on 2026-11-29 in 36m 6s using `scripts/build-local.sh` (JDK 17, Gradle 8.5, SDK 34, ARM64 AAPT2). APK: `/storage/emulated/0/Download/Open-Jarvis-Local-760afd35.apk`; 63,386,646 bytes; SHA-256 `760afd3590f2ec4e4fe3470cfbffb5539a20b7c1efca70b95ec31c3f236840a8`. V2 signature verification passed. The repaired manifest/DEX gate passed with 31 components. No installation or feature runtime test has been performed. Older notes below that say local builds are impossible are historical.
+
+## Previous CI status
 
 - Branch `main`, HEAD `d2ead3c`.
 - CI: **Compile, gate and unit test** green on `a1ade83` (run

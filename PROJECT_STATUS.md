@@ -1,31 +1,69 @@
-# Project Status
+# Open Jarvis Project Status
 
-Checkpoint after the signing, CI and skills-execution work.
+Updated: 2026-11-29
 
-## Done and proven by CI
+## Current branch and protection
 
-- `main` rebuilt from the green baseline `c7a846c` without force-pushing after that
-  single rewrite; every change is its own commit with a CI run.
-- Compile + manifest-vs-dex gate + JVM/Robolectric tests are green.
-- Stable RSA-4096 keystore generated once, kept outside the repo, stored only as
-  GitHub Actions secrets; both build types use it.
-- Releases are pre-releases named `UNVERIFIED (not tested on a device)`.
-- Skills now actually run: `SkillEngine.ensureLoaded()` loads the 7 built-in JSON
-  skills, `AgentCore` matches a trigger phrase, executes the skill's action template,
-  records usage and logs the task. Covered by `SkillExecutionTest`.
-- Crash reporter writes the trace to `/storage/emulated/0/Download/open-jarvis-crash.txt`
-  (falling back to the app files dir) and `CrashReportActivity` shows it with Share.
+- Branch: `recovery/pre-rebuild-20261129`
+- Recovery snapshot: `c162651609292bf96b44633a0969e35cfe906fea`
+- Source repository remains `farsanahmed/open-jarvis-build`.
+- No fresh project or second repository created.
+- Existing staged rollback, `getStateFlow()` fix, overlay ViewTree compatibility fix, local build script, gate compatibility, and status notes are preserved.
 
-## In flight / next
+## Phase 0 — protection and forensics
 
-- Emulator smoke tests: blocked, see `BUILD_STATUS.md`. No more runs will be spent on
-  them; the jobs stay in the workflow but do not gate the release.
-- Next feature groups, in order: memory management (list + delete), Termux bridge
-  authentication, MCP resources/prompts, clipboard actions, screen-watch controls,
-  skills/MCP/automation screens, App Builder Mode, streaming.
+### Completed
 
-## Honest limitations
+- Inspected staged and unstaged changes.
+- Created and checked out recovery branch.
+- Committed valuable pre-rebuild state.
+- Directly decoded the supplied APK with aapt2, apkanalyzer, zipfile, and DEX class inspection.
+- Confirmed APK SHA-256: `8c7ceb6e800cf35d5da669948a773d63ffe29a30d78766d142a78a8a64c45a5a`.
+- Identified APK as fork release `v1.0.71`, commit `8833f69`.
+- Confirmed the supplied screenshot matches the APK's simple command-runner launcher.
+- Confirmed direct APK absence of `NavScreensKt` and `AppBuilderMode`.
+- Created authoritative `PROJECT_ANALYSIS.md`, `APK_ANALYSIS.md`, `FEATURE_INVENTORY.md`, `REBUILD_PLAN.md`, and `BUILD_ENVIRONMENT.md`.
 
-- No build is verified. Only the person who installs the APK can confirm behaviour.
-- The local-build requirement is unmet: compilation happens in GitHub Actions.
-- `docs/STATUS.md` records the same statement for future sessions.
+### Tool limitations
+
+- Installed `jadx` launcher fails because `jadx.cli.JadxCLI` is missing.
+- Installed `apktool` launcher fails because `apktool.jar` is missing.
+- SDK `apkanalyzer`, aapt2, DEX inspection, and Python ZIP extraction supplied the required direct evidence.
+
+## Build state
+
+- Fresh local build: `bash scripts/build-local.sh :app:assembleDebug` completed successfully in 3m40s on the Android phone; 39 tasks, 1 executed, 38 up-to-date.
+- APK: `app/build/outputs/apk/debug/app-debug.apk`.
+- Fresh local test attempt: 24 tests ran; 22 Robolectric tests failed before test bodies because Android reported Termux's inaccessible home as `user.home`, so Robolectric could not create `.robolectric-download-lock`. Plain JUnit `UnitSanityTest` passed 2/2. The local script now pins `user.home`; Robolectric android-all jars are being staged for a rerun. Full local Robolectric suite is not yet green.
+- Local build remains preferred.
+- GitHub Actions remains available for unavoidable native/emulator/release blockers.
+
+## Localhost preview
+
+- URL: `http://127.0.0.1:8088/preview/index.html`
+- Server: `python3 -m http.server 8088 --bind 127.0.0.1`, process 17, kept running.
+- Generator: `scripts/generate-preview.py` reads `VoidColor.kt`, the `Screen` enum, and current navigation labels from Kotlin source, then writes `preview/index.html`.
+- Latest verified by HTTP request: status 200, 20 routes, current source fingerprint `14694e573fc5`, labels `App Builder` and `Screen Watch` present.
+- Native-only behavior is labeled in the preview and still requires Android verification.
+
+## Feature state
+
+See `FEATURE_INVENTORY.md` for every README feature.
+
+- No feature is currently marked **IMPLEMENTED AND VERIFIED** under the final acceptance criteria.
+- Source-level implementations exist across all recovered packages.
+- Critical incomplete/broken paths: complete navigation, risky-action approval UI, self-healing integration, multi-phase execution, screenshot consent, embedded local GGUF inference, and App Builder build execution.
+
+## Next phase
+
+Phase 1: stable local foundation is compiling and packaging. Next is the complete VOID navigation shell with live agent state, then core accessibility verification.
+
+## Phase 1 progress — navigation shell
+
+- Added 20 routes to `Screen`: existing 11 plus `Activity`, `Tools`, `AppBuilder`, `Clipboard`, `ScreenWatch`, `AppIntelligence`, `Vision`, `Voice`, `Notifications`.
+- Wired those routes in [MainActivity.kt](app/src/main/java/com/openjarvis/ui/MainActivity.kt) to real recovered modules through new [FeatureScreens.kt](app/src/main/java/com/openjarvis/ui/FeatureScreens.kt).
+- Local compile after route additions: `:app:compileDebugKotlin` succeeded in 7m03s.
+- Local APK after route additions: `:app:assembleDebug` succeeded in 4m28s; SHA-256 `fb9b7bc2cd1cf1dc73cd18642de2acb2fccce01ab96960b2da3e14fb4b300e82`.
+- Manifest/DEX gate: PASS, 31 declared components across 18 DEX files.
+- Preview regenerated from current Kotlin enum/theme and reports 20 routes; HTTP check confirms `App Builder` and `Screen Watch` are present.
+- Plain JUnit remains green: 2/2. Robolectric suite remains not green locally because its Android framework jars cannot finish downloading on this device; CI remains the fallback for that suite.
