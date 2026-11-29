@@ -10,7 +10,7 @@ APK="${1:?usage: gate.sh <apk>}"
 AAPT2="${AAPT2:-${ANDROID_HOME:-}/build-tools/34.0.0/aapt2}"
 
 if [ ! -x "$AAPT2" ]; then
-  AAPT2="$(command -v aapt2 || true)"
+  AAPT2="$(type -P aapt2 || true)"
 fi
 if [ -z "${AAPT2:-}" ] || [ ! -x "$AAPT2" ]; then
   echo "GATE FAIL: aapt2 not found" >&2
@@ -29,7 +29,11 @@ trap 'rm -rf "$WORK"' EXIT
 "$AAPT2" dump xmltree --file AndroidManifest.xml "$APK" > "$WORK/manifest.txt"
 
 mkdir -p "$WORK/dex"
-unzip -o -q "$APK" 'classes*.dex' -d "$WORK/dex"
+if command -v unzip >/dev/null 2>&1; then
+  unzip -o -q "$APK" 'classes*.dex' -d "$WORK/dex"
+else
+  busybox unzip -o -q "$APK" 'classes*.dex' -d "$WORK/dex"
+fi
 if ! ls "$WORK"/dex/classes*.dex >/dev/null 2>&1; then
   echo "GATE FAIL: no classes.dex in APK" >&2
   exit 1

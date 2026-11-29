@@ -223,6 +223,7 @@ RULES:
     }
 
     suspend fun testConnection(): Result<Long> = universalAdapter.testConnection()
+    fun getStateFlow(): StateFlow<AgentState> = state
     fun getCurrentProviderName(): String = universalAdapter.getProviderName()
     suspend fun getAnalyzedAppCount(): Int = appAnalyzer.getAnalyzedCount()
     suspend fun getAIAppCount(): Int = appAnalyzer.getAICount()

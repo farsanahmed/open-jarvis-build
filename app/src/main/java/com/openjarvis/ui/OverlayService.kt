@@ -20,9 +20,9 @@ import androidx.compose.runtime.produceState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
 import androidx.core.app.NotificationCompat
-import androidx.lifecycle.ViewTreeLifecycleOwner
-import androidx.lifecycle.ViewTreeViewModelStoreOwner
-import androidx.savedstate.ViewTreeSavedStateRegistryOwner
+import androidx.lifecycle.setViewTreeLifecycleOwner
+import androidx.lifecycle.setViewTreeViewModelStoreOwner
+import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.openjarvis.R
 import com.openjarvis.agent.AgentCore
 import com.openjarvis.bridge.SocketServer
@@ -78,9 +78,9 @@ class OverlayService : Service() {
         if (overlayView != null || !Settings.canDrawOverlays(this)) return
         val owner = OverlayLifecycleOwner().also { it.create() }
         val composeView = ComposeView(this)
-        ViewTreeLifecycleOwner.set(composeView, owner)
-        ViewTreeViewModelStoreOwner.set(composeView, owner)
-        ViewTreeSavedStateRegistryOwner.set(composeView, owner)
+        composeView.setViewTreeLifecycleOwner(owner)
+        composeView.setViewTreeViewModelStoreOwner(owner)
+        composeView.setViewTreeSavedStateRegistryOwner(owner)
         composeView.setContent {
             OpenJarvisTheme {
                 val agentState by agentCore.state.collectAsState()

@@ -11,11 +11,13 @@ Baseline for this rebuild: `c7a846c` (run <https://github.com/farsanahmed/open-j
 | Phase | Commit | CI | Notes |
 |---|---|---|---|
 | base | `c57f92f` | compile/gate/unit ✓, emulator NOT VERIFIED | all modules restored, command box + Stop, crash reporter, APK delivered |
+| ui-redesign | `898bfcc` | compile/gate/unit ✓ in run `46157438699` | VOID-style dark interface, VOID palette, neon cyan accents, dashboard redesign, NavScreens redesign, Settings redesign, FloatingOverlayWidget redesign |
 
 ## Delivered artifact
 
-Release `v1.0.68` → `/storage/emulated/0/Download/open-jarvis-base.apk`
-(63 209 163 bytes, sha256 `3aa03fd8c42cdd8e7e378001f24ed512d6e32916c7f56752508210e171cfed7a`, matches the release asset digest).
+Release `v1.0.97` → `/storage/emulated/0/Download/Open-Jarvis-UI.apk` — **INCOMPLETE**: 25 133 500 of 63 373 003 bytes. Uplink failed mid-transfer. Resume with `curl -C -` against release URL.
+
+Previous complete build: `v1.0.86` → `/storage/emulated/0/Download/Open-Jarvis-Final.apk` (63 209 163 bytes, sha256 `31613e985b66bdc5c43639e67718338b223ec1ed9ba95a588c81a0b1eda15cef`).
 
 ## Module status (all restored, none stubbed)
 
@@ -34,10 +36,8 @@ Release `v1.0.68` → `/storage/emulated/0/Download/open-jarvis-base.apk`
 | `watch` (ScreenWatcher) | restored with fixes |
 | `vision` (ScreenshotCapture, VisionModule) | restored with fixes |
 | `voice` (VoiceManager, AndroidSTTEngine, AndroidTTSEngine) | restored with fixes |
-| `ui` (MainActivity with command box + Stop, Settings, CrashReport, Onboarding, Dashboard, OverlayService, FloatingOverlayWidget, Tutorial, PromptLibrary, theme) | restored with fixes |
+| `ui` (MainActivity with command box + Stop, Settings, CrashReport, Onboarding, Dashboard, OverlayService, FloatingOverlayWidget, Tutorial, PromptLibrary, theme) | restored with fixes, VOID-style VOID interface |
 | `crash` (CrashReporter, CrashReportActivity) | new in this fork |
-
-Verified in the delivered APK's dex (27/27 classes present): MainActivity, SettingsActivity, CrashReportActivity, OnboardingActivity, JarvisAccessibilityService, OverlayService, DownloadService, JarvisNotificationListener, AppIntelligenceReceiver, AgentCore, PromptEngine, ProviderFallbackChain, SelfHealingExecutor, FloatingOverlayWidget, VoiceManager, AndroidSTTEngine, AndroidTTSEngine, MCPClient, SkillEngine, AutomationManager, AutomationWorker, ScreenWatcher, SocketServer, DashboardScreen, TutorialMode, VisionModule, CrashReporter.
 
 ## Manifest
 
@@ -51,3 +51,21 @@ Declares `.ui.MainActivity` (launcher), `.ui.SettingsActivity`, `.ui.CrashReport
 - Local Android build is impossible here (AndroidHarness Linux shell, bionic libc, Gradle native libraries do not load). All builds run on GitHub Actions.
 - `cc04cf1` exists only in the separate upstream clone `/storage/emulated/0/Open Jarvis`; never pushed. `d6c39b4` does not exist in either repo.
 - Compose BOM is 2024.09.00 because the restored UI needs Compose 1.7 APIs (`withStyle`, `scale`, `Modifier.alpha`, `HorizontalDivider`, `ContentTransform`).
+
+## Build environment
+
+- Java 21 OpenJDK functional
+- Gradle 9.9.2 (and 7.6.3 through 9.9.2 all tried) — **daemon cannot start** on Android bionic libc; `libnative-platform.so` not loadable, `libjansi.so` links against glibc `libc.so.6`
+- Android SDK tools (aapt2, apksigner, adb, d8) — functional
+- Java compilation against android-34 platform — verified
+- DEX generation via d8 — verified
+- Full APK packaging — blocked by Gradle daemon failure
+
+## Build environment
+
+- Java 21 OpenJDK functional
+- Gradle 8.5 — daemon can start but tmpdir must be set to writable location
+- Android SDK tools (aapt2, apksigner, adb, d8) — functional
+- Java compilation against android-34 platform — verified
+- DEX generation via d8 — verified
+- Full APK packaging — blocked by Gradle daemon failure on this device

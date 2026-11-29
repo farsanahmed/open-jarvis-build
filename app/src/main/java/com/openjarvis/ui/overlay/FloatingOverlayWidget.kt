@@ -1,262 +1,657 @@
 package com.openjarvis.ui.overlay
 
-import android.content.Context
-import android.content.Intent
-import android.graphics.PixelFormat
-import android.os.Build
-import android.view.Gravity
-import android.view.WindowManager
-import android.widget.FrameLayout
-import androidx.activity.compose.setContent
+import androidx.compose.animation.*
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.*
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.*
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import com.openjarvis.ui.theme.OpenJarvisTheme
+import androidx.compose.ui.unit.sp
+import com.openjarvis.agent.AgentState
+import com.openjarvis.graphify.nodes.TaskNode
 import com.openjarvis.ui.theme.VoidColor
+import com.openjarvis.voice.VoiceManager
+import com.openjarvis.voice.VoiceManager.VoiceState
+import kotlinx.coroutines.delay
 
-class FloatingOverlayWidget(private val context: Context) {
-    private var windowManager: WindowManager? = null
-    private var view: FrameLayout? = null
-    private var isExpanded = false
+@Composable
+fun FloatingOverlayWidget(
+    agentState: AgentState,
+    voiceManager: VoiceManager?,
+    recentTasks: List<TaskNode>,
+    suggestions: List<String> = emptyList(),
+    onCommand: (String) -> Unit,
+    onCollapse: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var isExpanded by remember { mutableStateOf(false) }
+    var commandText by remember { mutableStateOf("") }
+    var hasAnimatedOnce by remember { mutableStateOf(false) }
+    var placeholderText by remember { mutableStateOf("") }
+    var isRecording by remember { mutableStateOf(false) }
 
-    fun show() {
-        val params = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
-                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-            else
-                WindowManager.LayoutParams.TYPE_PHONE,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
-                WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON,
-            PixelFormat.TRANSLUCENT
-        )
-        params.gravity = Gravity.START or Gravity.TOP
-        params.x = 24
-        params.y = 24
+    val voiceState by voiceManager?.state?.collectAsState() ?: remember { mutableStateOf(VoiceState.Idle) }
 
-        windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
-        view = FrameLayout(context)
-        view!!.layoutParams = params
-
-        context.applicationContext.startService(
-            Intent(context.applicationContext, OverlayService::class.java)
-        )
-
-        setContent(expandableOverlay())
-
-        windowManager?.addView(view, params)
-    }
-
-    fun hide() {
-        view?.let { windowManager?.removeView(it) }
-        view = null
-        windowManager = null
-    }
-
-    fun isShowing(): Boolean = view != null
-
-    private fun setContent(content: @Composable () -> Unit) {
-        view?.removeAllViews()
-        val composeView = androidx.compose.ui.platform.ComposeView(context)
-        composeContext = context
-        composeView.setContent {
-            OpenJarvisTheme {
-                Surface(
-                    modifier = Modifier.fillMaxSize(),
-                    color = VoidColor.VoidDeep
-                ) {
-                    content()
-                }
+    LaunchedEffect(isExpanded) {
+        if (isExpanded && !hasAnimatedOnce) {
+            hasAnimatedOnce = true
+            val full = "command..."
+            for (char in full) {
+                placeholderText += char
+                delay(30)
             }
         }
-        view?.addView(composeView)
     }
 
-    private var composeContext: Context? = null
+    // Update recording state from voice state
+    LaunchedEffect(voiceState) {
+        isRecording = voiceState is VoiceState.Recording
+        if (voiceState is VoiceState.Result) {
+            // Auto-fill transcribed text
+            commandText = (voiceState as VoiceState.Result).text
+        }
+    }
 
-    private fun expandableOverlay() = with(composeContext ?: context) {
-        var expanded by remember { mutableStateOf(isExpanded) }
-        var commandText by remember { mutableStateOf("") }
-        var voiceRecording by remember { mutableStateOf(false) }
-        var agentState by remember { mutableStateOf("Idle") }
+    AnimatedContent(
+        targetState = isExpanded,
+        transitionSpec = {
+            ContentTransform(
+                targetContentEnter = fadeIn(animationSpec = tween(150)) + expandHorizontally(),
+                initialContentExit = fadeOut(animationSpec = tween(100)) + shrinkVertically(),
+                sizeTransform = SizeTransform(clip = false)
+            )
+        },
+        label = "overlay_expand"
+    ) { expanded ->
+        if (expanded) {
+            ExpandedOverlay(
+                agentState = agentState,
+                voiceState = voiceState,
+                voiceManager = voiceManager,
+                commandText = commandText,
+                onCommandTextChange = { commandText = it },
+                placeholderText = placeholderText,
+                recentTasks = recentTasks,
+                suggestions = suggestions,
+                onSend = {
+                    if (commandText.isNotBlank()) {
+                        onCommand(commandText)
+                        commandText = ""
+                    }
+                },
+                onSuggestionClick = { suggestion ->
+                    commandText = suggestion
+                },
+                onVoicePressStart = {
+                    voiceManager?.startListening()
+                },
+                onVoicePressEnd = {
+                    val text = voiceManager?.stopListening()
+                    if (!text.isNullOrBlank()) {
+                        commandText = text
+                    }
+                },
+                onCollapse = {
+                    voiceManager?.stopSpeaking()
+                    isExpanded = false
+                    onCollapse()
+                },
+                modifier = modifier
+            )
+        } else {
+            CollapsedPill(
+                agentState = agentState,
+                onClick = { isExpanded = true },
+                modifier = modifier
+            )
+        }
+    }
+}
 
-        Column(
+@Composable
+private fun CollapsedPill(
+    agentState: AgentState,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val glowTransition = rememberInfiniteTransition(label = "glow")
+    val glowAlpha by glowTransition.animateFloat(
+        initialValue = 0.15f,
+        targetValue = 0.45f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(3000, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "glowAlpha"
+    )
+
+    val statusScale by rememberInfiniteTransition(label = "status").animateFloat(
+        initialValue = 0.75f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(2000, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "scale"
+    )
+
+    val statusColor = when (agentState) {
+        is AgentState.Idle -> VoidColor.Violet
+        is AgentState.Running -> VoidColor.Cyan
+        is AgentState.Done -> VoidColor.Green
+        is AgentState.Error -> VoidColor.Red
+    }
+
+    Surface(
+        modifier = modifier
+            .width(140.dp)
+            .height(48.dp)
+            .pointerInput(Unit) {
+                detectTapGestures(onTap = { onClick() })
+            },
+        shape = RoundedCornerShape(999.dp),
+        color = VoidColor.Void900.copy(alpha = 0.95f),
+        tonalElevation = 0.dp
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            drawRoundRect(
+                color = VoidColor.Violet.copy(alpha = glowAlpha),
+                style = Stroke(width = 1.dp.toPx()),
+                cornerRadius = CornerRadius(999.dp.toPx())
+            )
+        }
+
+        Row(
             modifier = Modifier
-                .fillMaxWidth()
-                .height(if (expanded) 420.dp else 56.dp)
-                .clip(RoundedCornerShape(if (expanded) 20.dp else 28.dp))
-                .background(VoidColor.VoidSurface)
-                .border(1.dp, VoidColor.BorderGlow.copy(alpha = 0.3f), shape = RoundedCornerShape(if (expanded) 20.dp else 28.dp))
-                .clickable { expanded = !expanded }
+                .fillMaxSize()
+                .padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            // Header row
-            Row(
+            Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically
+                    .size(20.dp)
+                    .scale(statusScale),
+                contentAlignment = Alignment.Center
             ) {
-                // Orb
-                JarvisOrbOverlay(
-                    isActive = agentState == "Running",
-                    size = 48.dp
-                )
-
-                Spacer(modifier = Modifier.width(12.dp))
-
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Jarvis",
-                        style = TextStyle(
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = VoidColor.TextPrimary
-                        )
-                    )
-                    Text(
-                        text = if (agentState == "Running") "Processing..." else "Ready",
-                        style = TextStyle(
-                            fontSize = 11.sp,
-                            color = VoidColor.TextSecondary
-                        )
-                    )
-                }
-
-                Spacer(modifier = Modifier.weight(1f))
-
-                IconButton(onClick = { isExpanded = false }) {
-                    Icon(
-                        imageVector = Icons.Default.Close,
-                        contentDescription = "Close",
-                        tint = VoidColor.TextSecondary,
-                        modifier = Modifier.size(20.dp)
-                    )
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    drawCircle(color = statusColor)
                 }
             }
 
-            if (expanded) {
-                Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.width(8.dp))
 
-                Text(
-                    text = "How can I help?",
-                    style = TextStyle(
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = VoidColor.TextPrimary
-                    )
+            Text(
+                text = "JARVIS",
+                style = TextStyle(
+                    fontFamily = FontFamily.Default,
+                    fontWeight = FontWeight(600),
+                    fontSize = 11.sp,
+                    letterSpacing = 4.sp,
+                    color = VoidColor.TextDisabled
                 )
+            )
+        }
+    }
+}
 
-                Spacer(modifier = Modifier.height(16.dp))
+@Composable
+private fun ExpandedOverlay(
+    agentState: AgentState,
+    voiceState: VoiceState,
+    voiceManager: VoiceManager?,
+    commandText: String,
+    onCommandTextChange: (String) -> Unit,
+    placeholderText: String,
+    recentTasks: List<TaskNode>,
+    suggestions: List<String> = emptyList(),
+    onSend: () -> Unit,
+    onSuggestionClick: (String) -> Unit = {},
+    onVoicePressStart: () -> Unit,
+    onVoicePressEnd: () -> Unit,
+    onCollapse: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val stepText = when (agentState) {
+        is AgentState.Running -> agentState.step
+        is AgentState.Done -> agentState.result
+        is AgentState.Error -> agentState.message
+        else -> ""
+    }
 
-                // Command input
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
-                        .clip(RoundedCornerShape(24.dp))
-                        .background(VoidColor.VoidSurface2)
-                        .border(1.dp, VoidColor.BorderSubtle, shape = RoundedCornerShape(24.dp))
+    LaunchedEffect(agentState) {
+        if (agentState is AgentState.Done) {
+            delay(2000)
+            onCollapse()
+        } else if (agentState is AgentState.Error) {
+            delay(4000)
+            onCollapse()
+        }
+    }
+
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .wrapContentHeight(),
+        shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
+        color = VoidColor.Void900,
+        tonalElevation = 0.dp
+    ) {
+        Column {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(2.dp)
+                    .background(VoidColor.Violet)
+            )
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(30.dp)
+                    .background(VoidColor.Violet.copy(alpha = 0.2f))
+            )
+
+            Column(
+                modifier = Modifier.padding(16.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(horizontal = 16.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        BasicTextField(
-                            value = commandText,
-                            onValueChange = { commandText = it },
-                            modifier = Modifier.weight(1f),
-                            textStyle = TextStyle(
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 14.sp,
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        StatusOrb(state = agentState)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "JARVIS",
+                            style = TextStyle(
+                                fontFamily = FontFamily.Default,
+                                fontWeight = FontWeight(600),
+                                fontSize = 12.sp,
                                 color = VoidColor.TextPrimary
-                            ),
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                            keyboardActions = KeyboardActions(onSend = {}),
-                            decorationBox = { inner ->
-                                Box {
-                                    if (commandText.isEmpty()) {
-                                        Text(
-                                            text = "Ask something...",
-                                            style = TextStyle(
-                                                fontSize = 14.sp,
-                                                color = VoidColor.TextDisabled.copy(alpha = 0.5f)
-                                            )
-                                        )
-                                    }
-                                    inner()
-                                }
-                            }
+                            )
                         )
+                    }
 
-                        Spacer(modifier = Modifier.width(8.dp))
-
-                        IconButton(
-                            onClick = { /* voice */ },
-                            enabled = commandText.isNotEmpty()
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.KeyboardArrowUp,
-                                contentDescription = "Send",
-                                tint = VoidColor.Violet,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-
-                        Spacer(modifier = Modifier.width(8.dp))
-
-                        IconButton(onClick = { voiceRecording = !voiceRecording }) {
-                            Icon(
-                                imageVector = Icons.Filled.Mic,
-                                contentDescription = if (voiceRecording) "Stop listening" else "Voice input",
-                                tint = if (voiceRecording) VoidColor.Red else VoidColor.TextSecondary,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
+                    IconButton(onClick = onCollapse) {
+                        Icon(
+                            imageVector = Icons.Default.KeyboardArrowDown,
+                            contentDescription = "Collapse",
+                            tint = VoidColor.TextDisabled
+                        )
                     }
                 }
 
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(12.dp))
 
-                // Quick actions row
+                StatusLine(state = agentState, stepText = stepText)
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                DividerLine()
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                if (suggestions.isNotEmpty() && agentState is AgentState.Idle) {
+                    SuggestionChips(
+                        suggestions = suggestions,
+                        onSuggestionClick = onSuggestionClick
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                }
+
+                InputRowWithVoice(
+                    commandText = commandText,
+                    onCommandTextChange = onCommandTextChange,
+                    placeholderText = if (commandText.isEmpty()) placeholderText else "",
+                    voiceState = voiceState,
+                    onVoicePressStart = onVoicePressStart,
+                    onVoicePressEnd = onVoicePressEnd,
+                    onSend = onSend
+                )
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                DividerLine()
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                TaskLogWidget(tasks = recentTasks.take(3))
+            }
+        }
+    }
+}
+
+@Composable
+private fun StatusOrb(state: AgentState) {
+    val infiniteTransition = rememberInfiniteTransition(label = "orb")
+
+    val scale by infiniteTransition.animateFloat(
+        initialValue = 0.7f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1500, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "orb_scale"
+    )
+
+    val color = when (state) {
+        is AgentState.Idle -> VoidColor.Violet
+        is AgentState.Running -> VoidColor.Cyan
+        is AgentState.Done -> VoidColor.Green
+        is AgentState.Error -> VoidColor.Red
+    }
+
+    Box(
+        modifier = Modifier
+            .size(8.dp)
+            .scale(scale),
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            drawCircle(color = color)
+        }
+    }
+}
+
+@Composable
+private fun StatusLine(state: AgentState, stepText: String) {
+    val cursorAlpha by rememberInfiniteTransition(label = "cursor").animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1000, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "cursor_alpha"
+    )
+
+    val textColor = when (state) {
+        is AgentState.Idle -> VoidColor.TextDisabled
+        is AgentState.Running -> VoidColor.Cyan
+        is AgentState.Done -> VoidColor.Green
+        is AgentState.Error -> VoidColor.Red
+    }
+
+    Row(
+        modifier = Modifier.height(28.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = when (state) {
+                is AgentState.Idle -> "_ ready for command"
+                is AgentState.Running -> "◉ $stepText"
+                is AgentState.Done -> "✓ done in ${stepText}"
+                is AgentState.Error -> "✗ $stepText"
+                else -> ""
+            },
+            style = TextStyle(
+                fontFamily = FontFamily.Monospace,
+                fontSize = 11.sp,
+                color = textColor
+            )
+        )
+
+        if (state is AgentState.Idle) {
+            Box(
+                modifier = Modifier
+                    .width(1.dp)
+                    .height(12.dp)
+                    .background(VoidColor.TextDisabled.copy(alpha = cursorAlpha))
+            )
+        }
+    }
+}
+
+@Composable
+private fun InputRowWithVoice(
+    commandText: String,
+    onCommandTextChange: (String) -> Unit,
+    placeholderText: String,
+    voiceState: VoiceState,
+    onVoicePressStart: () -> Unit,
+    onVoicePressEnd: () -> Unit,
+    onSend: () -> Unit
+) {
+    val isRecording = voiceState is VoiceState.Recording
+    val isTranscribing = voiceState is VoiceState.Transcribing
+
+    val scale by animateFloatAsState(
+        targetValue = if (isRecording) 1.15f else 1f,
+        animationSpec = spring(stiffness = 400f, dampingRatio = 0.5f)
+    )
+
+    val glowAlpha by animateFloatAsState(
+        targetValue = if (isRecording) 0.6f else 0f,
+        animationSpec = tween(200)
+    )
+
+    val bgColor by animateColorAsState(
+        targetValue = when {
+            isRecording -> VoidColor.Red
+            isTranscribing -> VoidColor.Amber
+            else -> VoidColor.Void700
+        },
+        animationSpec = tween(200)
+    )
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(56.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        // Voice button
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .scale(scale)
+                .pointerInput(Unit) {
+                    detectTapGestures(
+                        onPress = {
+                            onVoicePressStart()
+                            tryAwaitRelease()
+                            onVoicePressEnd()
+                        }
+                    )
+                },
+            contentAlignment = Alignment.Center
+        ) {
+            if (glowAlpha > 0f) {
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .background(
+                            color = VoidColor.Red.copy(alpha = glowAlpha * 0.3f),
+                            shape = CircleShape
+                        )
+                )
+            }
+
+            Surface(
+                shape = CircleShape,
+                color = bgColor,
+                modifier = Modifier.size(36.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Default.Mic,
+                        contentDescription = "Voice input",
+                        tint = Color.White,
+                        modifier = Modifier
+                            .padding(8.dp)
+                            .size(18.dp)
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.width(12.dp))
+
+        Text(
+            text = "›",
+            style = TextStyle(
+                fontFamily = FontFamily.Monospace,
+                fontSize = 18.sp,
+                color = VoidColor.Violet
+            )
+        )
+
+        Spacer(modifier = Modifier.width(8.dp))
+
+        BasicTextField(
+            value = commandText,
+            onValueChange = onCommandTextChange,
+            modifier = Modifier.weight(1f),
+            textStyle = TextStyle(
+                fontFamily = FontFamily.Monospace,
+                fontSize = 14.sp,
+                color = VoidColor.TextPrimary
+            ),
+            keyboardOptions = KeyboardOptions(
+                capitalization = KeyboardCapitalization.None,
+                autoCorrect = false,
+                keyboardType = KeyboardType.Text,
+                imeAction = ImeAction.Send
+            ),
+            keyboardActions = KeyboardActions(onSend = { onSend() }),
+            decorationBox = { innerTextField ->
+                Box {
+                    if (commandText.isEmpty()) {
+                        Text(
+                            text = placeholderText,
+                            style = TextStyle(
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 14.sp,
+                                color = VoidColor.TextDisabled.copy(alpha = 0.5f)
+                            )
+                        )
+                    }
+                    innerTextField()
+                }
+            }
+        )
+
+        Spacer(modifier = Modifier.width(8.dp))
+
+        val sendButtonColor = if (commandText.isEmpty()) VoidColor.Void700 else VoidColor.Violet
+
+        Surface(
+            modifier = Modifier.size(36.dp),
+            shape = RoundedCornerShape(8.dp),
+            color = sendButtonColor,
+            onClick = onSend
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = Icons.Filled.KeyboardArrowUp,
+                    contentDescription = "Send",
+                    tint = Color.White,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DividerLine() {
+    HorizontalDivider(
+        modifier = Modifier.fillMaxWidth(),
+        thickness = 1.dp,
+        color = VoidColor.Void600
+    )
+}
+
+@Composable
+private fun TaskLogWidget(tasks: List<TaskNode>) {
+    Column(modifier = Modifier.heightIn(max = 80.dp)) {
+        tasks.forEachIndexed { index, task ->
+            var visible by remember { mutableStateOf(false) }
+
+            LaunchedEffect(Unit) {
+                delay((index * 80).toLong())
+                visible = true
+            }
+
+            AnimatedVisibility(
+                visible = visible,
+                enter = slideInVertically { -24 } + fadeIn()
+            ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(32.dp)
+                        .padding(horizontal = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    QuickOverlayAction(
-                        icon = Icons.Default.CameraAlt,
-                        label = "Screen",
-                        onClick = {}
+                    Box(
+                        modifier = Modifier
+                            .size(6.dp)
+                            .background(
+                                color = if (task.result.contains("Error") || task.result.contains("Failed"))
+                                    VoidColor.Red else VoidColor.Green,
+                                shape = RoundedCornerShape(3.dp)
+                            )
                     )
-                    QuickOverlayAction(
-                        icon = Icons.Default.Image,
-                        label = "Photo",
-                        onClick = {}
+
+                    Spacer(modifier = Modifier.width(8.dp))
+
+                    Text(
+                        text = task.command,
+                        style = TextStyle(
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 11.sp,
+                            color = VoidColor.TextDisabled
+                        ),
+                        maxLines = 1
                     )
-                    QuickOverlayAction(
-                        icon = Icons.Default.Settings,
-                        label = "Settings",
-                        onClick = {}
-                    )
+
                     Spacer(modifier = Modifier.weight(1f))
-                    QuickOverlayAction(
-                        icon = Icons.Default.MoreVert,
-                        label = "More",
-                        onClick = {}
+
+                    Text(
+                        text = formatRelativeTime(task.timestamp),
+                        style = TextStyle(
+                            fontFamily = FontFamily.Default,
+                            fontSize = 10.sp,
+                            color = VoidColor.TextDisabled
+                        )
                     )
                 }
             }
@@ -264,61 +659,61 @@ class FloatingOverlayWidget(private val context: Context) {
     }
 }
 
-/** Small overlay button with icon. */
-@Composable
-fun QuickOverlayAction(
-    icon: ImageVector,
-    label: String,
-    onClick: () -> Unit
-) {
-    Column(
-        modifier = Modifier
-            .weight(1f)
-            .clickable(onClick = onClick)
-            .padding(vertical = 8.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = label,
-            tint = VoidColor.TextSecondary,
-            modifier = Modifier.size(20.dp)
-        )
-        Text(
-            text = label,
-            style = TextStyle(
-                fontSize = 10.sp,
-                color = VoidColor.TextSecondary
-            ),
-            modifier = Modifier.padding(top = 4.dp)
-        )
+private fun formatRelativeTime(timestamp: Long): String {
+    val diff = System.currentTimeMillis() - timestamp
+    val minutes = diff / 60000
+    return when {
+        minutes < 1 -> "now"
+        minutes < 60 -> "${minutes}m"
+        else -> "${minutes / 60}h"
     }
 }
 
-/** Jarvis Orb for floating overlay. */
 @Composable
-fun JarvisOrbOverlay(
-    isActive: Boolean = false,
-    size: Dp = 48.dp
+private fun SuggestionChips(
+    suggestions: List<String>,
+    onSuggestionClick: (String) -> Unit
 ) {
-    val pulse by rememberInfiniteTransition(label = "orb_overlay").animateFloat(
-        initialValue = 0.8f,
-        targetValue = 1.2f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(2500, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "orb_overlay_pulse"
-    )
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        suggestions.forEachIndexed { index, suggestion ->
+            var visible by remember { mutableStateOf(false) }
 
-    Box(
-        modifier = Modifier
-            .size(size)
-            .clip(CircleShape)
-            .background(
-                color = if (isActive) VoidColor.Cyan else VoidColor.VoidSurface2,
-                shape = CircleShape
-            )
-            .border(1.5dp, VoidColor.Cyan.copy(alpha = 0.8f), CircleShape)
-    )
+            LaunchedEffect(Unit) {
+                delay(index * 60L)
+                visible = true
+            }
+
+            AnimatedVisibility(
+                visible = visible,
+                enter = fadeIn(animationSpec = tween(200)) + 
+                        slideInHorizontally(
+                            initialOffsetX = { -it },
+                            animationSpec = tween(200)
+                        )
+            ) {
+                Surface(
+                    modifier = Modifier
+                        .clickable { onSuggestionClick(suggestion) },
+                    shape = RoundedCornerShape(16.dp),
+                    color = VoidColor.Void700
+                ) {
+                    Text(
+                        text = suggestion,
+                        style = TextStyle(
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 11.sp,
+                            color = VoidColor.TextSecondary
+                        ),
+                        modifier = Modifier.padding(
+                            horizontal = 12.dp,
+                            vertical = 6.dp
+                        )
+                    )
+                }
+            }
+        }
+    }
 }
