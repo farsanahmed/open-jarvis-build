@@ -5,12 +5,16 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -30,6 +34,11 @@ import com.openjarvis.agent.AgentState
 import com.openjarvis.builder.AppBuilderMode
 import com.openjarvis.intelligence.ClipboardIntelligence
 import com.openjarvis.intelligence.AppAnalyzer
+import com.openjarvis.intelligence.AppIntelligenceEntity
+import com.openjarvis.intelligence.AIAppInteractor
+import com.openjarvis.intelligence.AIApps
+import com.openjarvis.intelligence.ExecutionPlan
+import com.openjarvis.intelligence.TaskRouter
 import com.openjarvis.ui.components.EmptyState
 import com.openjarvis.ui.components.SectionHeader
 import com.openjarvis.ui.components.VoidCard
@@ -175,7 +184,8 @@ fun ScreenWatchScreen(context: Context, agent: AgentCore?, onBack: () -> Unit) {
                 VoidCard {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
+                            Column(Modifier.fillMaxWidth()) {
+
                                 Text(rule.name, style = MaterialTheme.typography.titleSmall, color = VoidColor.TextPrimary)
                                 Text(
                                     when (val value = rule.trigger) {
@@ -232,28 +242,146 @@ fun ScreenWatchScreen(context: Context, agent: AgentCore?, onBack: () -> Unit) {
 @Composable
 fun AppIntelligenceScreen(context: Context, onBack: () -> Unit) {
     val analyzer = remember { AppAnalyzer(context) }
+    val router = remember { TaskRouter(context) }
+    val interactor = remember { AIAppInteractor(context) }
     val scope = rememberCoroutineScope()
-    var stats by remember { mutableStateOf("Not analyzed yet") }
-    LaunchedEffect(Unit) {
-        runCatching {
-            analyzer.analyzeAllApps()
-            stats = "${analyzer.getAnalyzedCount()} apps indexed, ${analyzer.getAICount()} AI apps"
+    var apps by remember { mutableStateOf<List<AppIntelligenceEntity>>(emptyList()) }
+    var loading by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var status by remember { mutableStateOf<String?>(null) }
+    var query by remember { mutableStateOf("") }
+    var taskCommand by remember { mutableStateOf("") }
+    var plan by remember { mutableStateOf<ExecutionPlan?>(null) }
+    var routing by remember { mutableStateOf(false) }
+
+    fun analyzeApps() {
+        scope.launch {
+            loading = true
+            error = null
+            status = null
+            try {
+                apps = analyzer.analyzeAllApps()
+            } catch (exception: Exception) {
+                error = exception.message ?: "Installed apps could not be analyzed"
+            } finally {
+                loading = false
+            }
         }
     }
-    Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        VoidTopBar("App Intelligence", status = "INDEX", onBack = onBack)
-        VoidCard {
-            Column(Modifier.padding(16.dp)) {
-                Text(stats, style = MaterialTheme.typography.bodyMedium, color = VoidColor.TextPrimary)
-                Spacer(Modifier.height(8.dp))
-                Button(onClick = {
-                    scope.launch {
-                        runCatching {
-                            analyzer.analyzeAllApps()
-                            stats = "${analyzer.getAnalyzedCount()} apps indexed, ${analyzer.getAICount()} AI apps"
+
+    LaunchedEffect(Unit) { analyzeApps() }
+
+    val visibleApps = apps.filter {
+        query.isBlank() || it.appName.contains(query, true) ||
+            it.packageName.contains(query, true) || it.category.contains(query, true)
+    }
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        VoidTopBar("App Intelligence", status = "${apps.size} APPS", onBack = onBack)
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            item {
+                VoidCard {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("${apps.size} launchable apps · ${apps.count { it.isAIApp }} AI apps", color = VoidColor.TextPrimary)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(onClick = { analyzeApps() }, enabled = !loading) { Text("Reanalyze") }
+                            if (loading) CircularProgressIndicator()
+                        }
+                        OutlinedTextField(
+                            value = query,
+                            onValueChange = { query = it },
+                            label = { Text("Filter apps") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
+            }
+            item {
+                VoidCard {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Task routing", style = MaterialTheme.typography.titleMedium, color = VoidColor.TextPrimary)
+                        OutlinedTextField(
+                            value = taskCommand,
+                            onValueChange = { taskCommand = it },
+                            label = { Text("Describe a task") },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Button(
+                            enabled = taskCommand.isNotBlank() && !routing && !loading,
+                            onClick = {
+                                scope.launch {
+                                    routing = true
+                                    error = null
+                                    try {
+                                        plan = router.analyze(taskCommand.trim())
+                                    } catch (exception: Exception) {
+                                        error = exception.message ?: "Task routing failed"
+                                    } finally {
+                                        routing = false
+                                    }
+                                }
+                            }
+                        ) { Text(if (routing) "Routing..." else "Analyze route") }
+                        plan?.let { result ->
+                            Text(result.reasoning, style = MaterialTheme.typography.bodyMedium, color = VoidColor.Cyan)
+                            if (result.scoredApps.isEmpty()) {
+                                Text("No app matched; Jarvis will use its default behavior.", color = VoidColor.TextSecondary)
+                            }
+                            result.scoredApps.take(3).forEach { candidate ->
+                                Text("${candidate.appName} · score ${"%.2f".format(candidate.score)}", color = VoidColor.TextSecondary)
+                            }
                         }
                     }
-                }) { Text("Analyze installed apps") }
+                }
+            }
+            error?.let { message ->
+                item { VoidCard { Text(message, modifier = Modifier.padding(14.dp), color = VoidColor.Red) } }
+            }
+            status?.let { message ->
+                item { VoidCard { Text(message, modifier = Modifier.padding(14.dp), color = VoidColor.Green) } }
+            }
+            if (!loading && visibleApps.isEmpty()) {
+                item {
+                    VoidCard {
+                        EmptyState(
+                            if (apps.isEmpty()) "No launchable apps found" else "No matching apps",
+                            if (apps.isEmpty()) "Reanalyze after granting app visibility permission." else "Try another name, package, or category."
+                        )
+                    }
+                }
+            }
+            items(visibleApps, key = { it.packageName }) { entity ->
+                VoidCard {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Text(entity.appName, style = MaterialTheme.typography.titleSmall, color = VoidColor.TextPrimary)
+                        Text(entity.packageName, style = MaterialTheme.typography.bodySmall, color = VoidColor.TextSecondary)
+                        Text("${entity.category} · trust ${(entity.trustScore * 100).toInt()}%", style = MaterialTheme.typography.bodySmall, color = VoidColor.TextSecondary)
+                        Text(
+                            entity.capabilities.replace(',', ' ').replace('_', ' '),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = VoidColor.TextDisabled
+                        )
+                        OutlinedButton(onClick = {
+                            runCatching {
+                                val meta = AIApps.KNOWN_AI_APPS[entity.packageName]
+                                val opened = if (meta != null && interactor.openAIApp(meta)) {
+                                    true
+                                } else {
+                                    val launch = context.packageManager.getLaunchIntentForPackage(entity.packageName)
+                                        ?: error("No launcher activity for ${entity.appName}")
+                                    launch.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    context.startActivity(launch)
+                                    true
+                                }
+                                status = if (opened) "Opened ${entity.appName}" else "Could not open ${entity.appName}"
+                            }.onFailure { error = it.message ?: "App launch failed" }
+                        }) { Text("Open app") }
+                    }
+                }
             }
         }
     }

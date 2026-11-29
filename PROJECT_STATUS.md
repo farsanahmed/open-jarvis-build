@@ -61,9 +61,13 @@ Phase 1: stable local foundation is compiling and packaging. Next is the complet
 ## Phase 1 progress — navigation shell
 
 - Added 20 routes to `Screen`: existing 11 plus `Activity`, `Tools`, `AppBuilder`, `Clipboard`, `ScreenWatch`, `AppIntelligence`, `Vision`, `Voice`, `Notifications`.
-- Wired those routes in [MainActivity.kt](app/src/main/java/com/openjarvis/ui/MainActivity.kt) to real recovered modules through new [FeatureScreens.kt](app/src/main/java/com/openjarvis/ui/FeatureScreens.kt).
-- Local compile after route additions: `:app:compileDebugKotlin` succeeded in 7m03s.
-- Local APK after route additions: `:app:assembleDebug` succeeded in 4m28s; SHA-256 `fb9b7bc2cd1cf1dc73cd18642de2acb2fccce01ab96960b2da3e14fb4b300e82`.
-- Manifest/DEX gate: PASS, 31 declared components across 18 DEX files.
-- Preview regenerated from current Kotlin enum/theme and reports 20 routes; HTTP check confirms `App Builder` and `Screen Watch` are present.
-- Plain JUnit remains green: 2/2. Robolectric suite remains not green locally because its Android framework jars cannot finish downloading on this device; CI remains the fallback for that suite.
+- Wired those routes in [MainActivity.kt](app/src/main/java/com/openjarvis/ui/MainActivity.kt) to real recovered modules through [FeatureScreens.kt](app/src/main/java/com/openjarvis/ui/FeatureScreens.kt).
+- Latest full local APK: `:app:assembleDebug` BUILD SUCCESSFUL in 6m15s; `app/build/outputs/apk/debug/app-debug.apk`; copied to `/storage/emulated/0/Download/Open-Jarvis-Full-Release.apk`; both SHA-256 `c2fc947a9c2a9fb90a70a8dd9f2681dfbf98c360e5ff2537d3e819d191d5008e`. Gate PASS 31/31. Debug-signed (stable keystore passwords exist only as GitHub secrets and are not readable here, so local re-sign was not possible).
+- Preview regenerated and verified over HTTP: 200, 20 routes, fingerprint `ad071cf77116`.
+
+## Phase 3 start — risky-action approval (safety first)
+
+- [RiskyActionConfirmation.kt](app/src/main/java/com/openjarvis/agent/RiskyActionConfirmation.kt) now has a pure `classify()` covering messaging/clipboard/MCP/notification-reply/consequential-text and financial/social app opens.
+- [MainActivity.kt](app/src/main/java/com/openjarvis/ui/MainActivity.kt) installs the confirmation handler and shows an Approve/Cancel AlertDialog; the agent suspends until the user decides.
+- Tests: `RiskyActionTest` 10/10 PASS and `UnitSanityTest` 2/2 PASS locally (plain JUnit). First run caught a real gap ("buy the ticket" was not classified); fixed and rerun green. Robolectric classes still fail locally with UnsatisfiedLinkError (android-all jar not downloadable on this device); CI fallback.
+- NOT VERIFIED on device: dialog display and agent suspension behavior.

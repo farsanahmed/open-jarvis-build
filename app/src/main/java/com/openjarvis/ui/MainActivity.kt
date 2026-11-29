@@ -30,6 +30,7 @@ import androidx.core.view.WindowCompat
 import com.openjarvis.accessibility.JarvisAccessibilityService
 import com.openjarvis.agent.AgentCore
 import com.openjarvis.agent.AgentState
+import com.openjarvis.agent.RiskyActionConfirmation
 import com.openjarvis.crash.CrashReporter
 import com.openjarvis.graphify.GraphifyRepository
 import com.openjarvis.ui.theme.OpenJarvisTheme
@@ -37,6 +38,7 @@ import com.openjarvis.ui.settings.SettingsScreen
 import com.openjarvis.ui.onboarding.OnboardingActivity
 import com.openjarvis.ui.theme.VoidColor
 import com.openjarvis.voice.VoiceManager
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 
 /** Every screen the home screen can reach. */
@@ -126,6 +128,49 @@ class MainActivity : ComponentActivity() {
                     val agentState = core?.state?.collectAsState()?.value ?: AgentState.Idle
                     val voice = remember { VoiceManager(context) }
                     val voiceState by voice.state.collectAsState()
+                    var pendingConfirmation by remember { mutableStateOf<RiskyActionConfirmation.ActionPreview?>(null) }
+                    var confirmResult by remember { mutableStateOf<Boolean?>(null) }
+
+                    DisposableEffect(core) {
+                        core?.setConfirmationHandler { preview ->
+                            pendingConfirmation = preview
+                            confirmResult = null
+                            // Suspend until the user decides in the dialog.
+                            while (pendingConfirmation != null && confirmResult == null) {
+                                delay(100)
+                            }
+                            confirmResult == true
+                        }
+                        onDispose { core?.setConfirmationHandler(null) }
+                    }
+
+                    pendingConfirmation?.let { preview ->
+                        AlertDialog(
+                            onDismissRequest = {
+                                pendingConfirmation = null
+                                confirmResult = false
+                            },
+                            title = { Text("Confirm risky action (${preview.riskLevel})") },
+                            text = {
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text(preview.summary)
+                                    preview.details.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
+                                }
+                            },
+                            confirmButton = {
+                                TextButton(onClick = {
+                                    confirmResult = true
+                                    pendingConfirmation = null
+                                }) { Text("Approve") }
+                            },
+                            dismissButton = {
+                                TextButton(onClick = {
+                                    confirmResult = false
+                                    pendingConfirmation = null
+                                }) { Text("Cancel") }
+                            }
+                        )
+                    }
 
                     when (screen) {
                         Screen.Home -> HomeScreen(
